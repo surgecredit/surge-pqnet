@@ -3,8 +3,7 @@
 }
 # Optional sites added by deploy/tsn/setup.sh (internal TLS Esplora for the demo TSN). No match is fine.
 import /etc/caddy/tsn-*.caddy
-# Replace :80 with the domain once DNS points here; Caddy then gets a certificate itself.
-:80 {
+(site) {
 	header -Server
 	request_body {
 		max_size 400KB
@@ -37,4 +36,15 @@ import /etc/caddy/tsn-*.caddy
 		root * /srv/pqnet
 		file_server
 	}
+}
+
+# The public name. Caddy gets and renews the certificate itself once DNS points here,
+# and redirects http:// for this name to https://.
+quantum.surge.dev {
+	import site
+}
+
+# The bare IP, plain HTTP, until the name is live everywhere.
+:80 {
+	import site
 }
