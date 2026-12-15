@@ -53,6 +53,37 @@ made before 11 Dec 2026 and the reference run below keep 2-of-3.
 2-of-4 liquidation, a 1-of-3 user repay and an early exit are refused. Vendored references are
 pinned in `vendor/*/PINNED`.
 
+## P-521 Schnorr leaves (regtest so far)
+
+The Schnorr leaves above are BIP-340 on secp256k1 today. This demo is moving
+them to Schnorr on the larger P-521 curve, paired with SHRINCS, as the Core
+P2MR proposal does. P-521 is still elliptic-curve cryptography: more margin
+than secp256k1, not post-quantum on its own; SHRINCS is the post-quantum half.
+
+rbitcoin branch `surge/pqnet-signet` adds `OP_CHECKSIGP521`,
+`OP_CHECKSIGP521VERIFY` and `OP_CHECKSIGP521ADD` (`0xd5` to `0xd7`), on wherever
+OP_CHECKSHRINCS is. The proposal has not fixed an encoding, so this one is ours:
+BIP-340 carried over to P-521 with SHA-512, 66-byte x-only keys, 132-byte
+signatures, `key_version` 4 in the BIP342 message.
+
+| Leaf | Script |
+|---|---|
+| repay_p521 | user SHRINCS, then TSN P-521 key |
+| liq_p521 | TSN P-521 key |
+| ecc_hybrid | TSN P-521 key, then TSN secp256k1 key |
+
+`pq/p521.py` signs and verifies; `pq/demo_p521.py` spends each leaf on a local
+regtest node and checks that a wrong-version message, a flipped bit, a short
+signature, another key, a secp256k1 signature and a missing half are refused.
+cb-mpc signs the same encoding from a 3-of-4 threshold key (variant
+`P521Schnorr`, surgecredit/cb-mpc `surge/schnorr-p521`); the node checks those
+signatures as fixed test vectors. The live signet and its signer cluster do not
+run any of this yet.
+
+```bash
+RB_CLI=.../rbitcoin-cli RB_DATADIR=<regtest datadir> python3 -I pq/demo_p521.py /tmp/p521
+```
+
 ## The chain
 
 Custom signet, 1 minute blocks, every block signed by one ECDSA key (`pq/miner.py`).
