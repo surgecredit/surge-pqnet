@@ -4,10 +4,9 @@ const SITE = {
   tag: "test chain",
   links: [
     ["/quantum.html", "How it works"],
-    ["/", "Home"],
     ["/vault.html", "Vault playground"],
-    ["/#/faucet", "Faucet"],
     ["/mempool/signet/", "Block explorer"],
+    ["/#/faucet", "Faucet"],
   ],
   footer: `Experiment on our own test chain, not Bitcoin mainnet or the public signet. P2MR (BIP 360), SHRINCS, the bk
     curves and Tripwire are draft proposals; P-521 in tapscript is our own encoding. Test coins have no value. Live Surge
@@ -22,8 +21,8 @@ const SITE = {
   document.body.insertAdjacentHTML("afterbegin", `<header class="top"><div class="top-in">
     <a class="brand" href="/"><span class="dot"></span>${SITE.name}</a><span class="tag">${SITE.tag}</span>
     <nav class="nav">${links}</nav>
-    <span class="live" title="Chain tip"><i></i><span id="tipnow">…</span></span>
-    <form class="search" onsubmit="return navSearch(event)"><input id="navq" placeholder="Block, txid or tb1z address"></form>
+    <form class="search" onsubmit="return navSearch(event)"><input id="navq" aria-label="Search" placeholder="Block, txid or address"></form>
+    <span class="live" title="Latest block on the test chain"><i></i><span id="tipnow">…</span></span>
   </div></header>`);
   document.body.insertAdjacentHTML("beforeend", `<div class="foot">${SITE.footer}</div>`);
   async function tip() {

@@ -20,21 +20,27 @@ a { color: var(--orange-600); text-decoration: none } a:hover { text-decoration:
 
 /* header */
 .top { background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 10 }
-.top-in { max-width: 1120px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap }
-.brand { display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 600; font-size: 17px; letter-spacing: -.01em }
+.top-in { max-width: 1120px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 14px }
+.brand { display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 600; font-size: 17px; letter-spacing: -.01em; white-space: nowrap }
 .brand:hover { text-decoration: none }
 .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--orange) }
-.tag { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border-radius: var(--pill); background: rgba(255,255,255,.1); color: #ffd9bb }
-.nav { display: flex; gap: 4px; flex-wrap: wrap }
-.nav a { color: rgba(255,255,255,.75); padding: 6px 12px; border-radius: var(--pill); font-size: 14px }
+.tag { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border-radius: var(--pill); background: rgba(255,255,255,.1); color: #ffd9bb; white-space: nowrap }
+.nav { display: flex; gap: 2px; flex-wrap: nowrap; min-width: 0; margin-left: 6px }
+.nav a { color: rgba(255,255,255,.72); padding: 6px 12px; border-radius: var(--pill); font-size: 14px; white-space: nowrap }
 .nav a:hover, .nav a.on { color: #fff; background: rgba(255,255,255,.1); text-decoration: none }
-.live { margin-left: auto; display: flex; align-items: center; gap: 8px; font: 13px var(--mono); color: rgba(255,255,255,.8) }
-.live i { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: pulse 2s infinite }
-@keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(74,222,128,0) } 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0) } }
-.search { flex-basis: 100%; display: flex }
-.search input { flex: 1; padding: 9px 14px; border-radius: var(--pill); border: 1px solid rgba(255,255,255,.14); background: var(--ink-2); color: #fff; font: 13px var(--mono) }
+.search { flex: 0 1 230px; min-width: 150px; margin-left: auto; display: flex }
+.search input { flex: 1; min-width: 0; padding: 7px 14px; border-radius: var(--pill); border: 1px solid rgba(255,255,255,.14); background: var(--ink-2); color: #fff; font: 12.5px var(--mono) }
 .search input::placeholder { color: rgba(255,255,255,.45) }
-@media (min-width: 900px) { .search { flex: 1 1 200px; max-width: 300px; margin-left: auto } .live { margin-left: 0 } }
+.search input:focus { outline: none; border-color: rgba(255,255,255,.35) }
+.live { display: flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: var(--pill); border: 1px solid rgba(255,255,255,.12); font: 12.5px var(--mono); color: rgba(255,255,255,.8); white-space: nowrap }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: pulse 2s infinite }
+@keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(74,222,128,0) } 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0) } }
+/* Narrower screens: links move to their own scrollable row under the brand. */
+@media (max-width: 1000px) {
+  .top-in { flex-wrap: wrap; row-gap: 8px }
+  .nav { order: 3; flex-basis: 100%; margin: 0 -20px; padding: 0 20px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none }
+  .nav::-webkit-scrollbar { display: none }
+}
 
 /* layout */
 main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 60px }
@@ -119,10 +125,9 @@ img, svg { max-width: 100% }
   .top-in { padding: 10px 14px; gap: 8px 10px }
   .tag { display: none }
   .live { margin-left: auto }
-  .nav { order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -14px; padding: 0 14px; scrollbar-width: none }
-  .nav::-webkit-scrollbar { display: none }
-  .nav a { white-space: nowrap; padding: 6px 10px; font-size: 13.5px }
-  .search { order: 4 }
+  .nav { margin: 0 -14px; padding: 0 14px }
+  .nav a { padding: 6px 10px; font-size: 13.5px }
+  .search { order: 4; flex-basis: 100%; margin-left: 0 }
   main { padding: 14px 10px 40px }
   .card { padding: 16px 14px; border-radius: 16px; margin-bottom: 12px }
   .hero { padding: 22px 16px 18px }
