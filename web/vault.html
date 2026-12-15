@@ -124,7 +124,7 @@ async function showInspector() {
 function render() {
   setTicks();
   $("st1").innerHTML = `<div class="note">Vault <a class="mono" href="${RBS}/address/${V.address}">${V.address}</a><br>
-    ${(V.funding.value / 1e8).toFixed(2)} tBTC locked in ${txl(V.funding.txid)} · ${V.confirmations ? `<span class="ok">${V.confirmations} confirmation${V.confirmations === 1 ? "" : "s"}</span>` : "waiting for the next block"} · keys made in ${V.keygen_seconds} s
+    ${(V.funding.value / 1e8).toFixed(2)} tBTC locked in ${txl(V.funding.txid)} · ${V.confirmations ? `<span class="ok">${V.confirmations} confirmation${V.confirmations === 1 ? "" : "s"}</span>` : "waiting for the next block"}
     <br>Classical curve: <b>${esc(V.curve_label)}</b> · signer network: <b>${V.signer === "cb-mpc" ? "cb-mpc cluster, 4 parties" : esc(V.signer)}</b></div>`;
   showInspector();
   $("s1").querySelector("#open").style.display = "none"; $("curvepick").style.display = "none";
@@ -146,8 +146,7 @@ function render() {
     $("st3").innerHTML = `<div class="note"><b class="ok">Credit line closed: ${m.title}</b> in ${txl(s.txid)}
       <table style="margin-top:8px"><tr><td>Transaction size</td><td class="r">${s.vsize.toLocaleString()} vB</td></tr>
       <tr><td>Signatures</td><td class="r">${s.signatures.filter(Boolean).map(n => n.toLocaleString() + " B").join(" + ")}</td></tr>
-      ${s.leaf !== "exit" ? `<tr><td>Signer network</td><td class="r">${V.signer === "cb-mpc" ? "cb-mpc cluster" : esc(V.signer)}</td></tr>` : ""}
-      <tr><td>Fee at 2 sat/vB</td><td class="r">${s.fee_sat.toLocaleString()} sat</td></tr><tr><td>Signing time</td><td class="r">${s.sign_seconds} s</td></tr></table></div>
+      <tr><td>Fee at 2 sat/vB</td><td class="r">${s.fee_sat.toLocaleString()} sat</td></tr></table></div>
       <div class="row" style="margin-top:12px"><a class="btn dark" href="${RBS}/tx/${s.txid}">See it in the explorer</a><a class="btn" href="/#/tx/${s.txid}">Spend proof</a><button class="btn primary" onclick="location.href='/vault.html'">Open another vault</button></div>`;
   }
 }

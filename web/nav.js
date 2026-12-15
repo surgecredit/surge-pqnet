@@ -3,15 +3,15 @@ const SITE = {
   name: "surge-pqnet",
   tag: "post-quantum testnet",
   links: [
-    ["/quantum.html", "Our approach"],
-    ["/", "Explorer"],
+    ["/quantum.html", "How it works"],
+    ["/", "Home"],
     ["/vault.html", "Vault playground"],
     ["/#/faucet", "Faucet"],
-    ["/mempool/signet/", "Mempool"],
+    ["/mempool/signet/", "Block explorer"],
   ],
-  footer: `Experiment. P2MR (BIP 360) and SHRINCS are draft proposals, running on our own test chain,
-    not Bitcoin mainnet or signet. Node: an rbitcoin fork,
-    built on rbitcoin's P2MR and SHRINCS draft work.`,
+  footer: `Experiment on our own test chain, not Bitcoin mainnet or the public signet. P2MR (BIP 360), SHRINCS, the bk
+    curves and Tripwire are draft proposals; P-521 in tapscript is our own encoding. Test coins have no value. Live Surge
+    credit lines are not affected. Node: an rbitcoin fork.`,
 };
 (function () {
   const here = location.pathname + (location.hash.startsWith("#/faucet") ? "#/faucet" : "");

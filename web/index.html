@@ -46,12 +46,10 @@ async function home() {
     network's classical threshold key, on bk511 or P-521 (drafts), is required next to it, never instead of it. A real node
     checks every block and spend, and in the playground the signer network signs live: each party re-checks the vault on chain
     before it signs.</p>
-    <div class="row"><a class="btn primary" href="/vault.html">Open a vault</a><a class="btn" href="/quantum.html">Our approach</a><a class="btn" href="#/faucet">Get test coins</a></div>
+    <div class="row"><a class="btn primary" href="/vault.html">Open a vault</a><a class="btn" href="/quantum.html">How it works</a><a class="btn" href="#/faucet">Get test coins</a></div>
     <div class="stats">
       <div class="stat"><b>${Number(height).toLocaleString()}</b><span>blocks</span></div>
-      <div class="stat"><b>1 min</b><span>block time</span></div>
       <div class="stat"><span>last block</span><b>${ago(last.timestamp)}</b></div>
-      <div class="stat"><b>3</b><span>leaves per vault</span></div>
     </div></section>`;
   const ref = demo && demo.vaults && (demo.vaults.bk511 || demo.vaults.p521);
   if (ref) h += `<section class="card" id="inspect"></section>`;
@@ -59,8 +57,8 @@ async function home() {
   h += `<section class="card" id="spends"><h2>Latest vault spends</h2><p class="muted">Loading the last blocks…</p></section>`;
   h += faucetCard();
   h += `<section class="card"><h2>Latest blocks</h2><p class="muted">Every block is signed by the chain's one block-signing key (BIP325).</p>
-    <table><tr><th>Height</th><th>Hash</th><th>Mined</th><th class="r">Txs</th><th class="r">Weight</th></tr>` +
-    blocks.map(b => `<tr><td><a href="#/block/${b.id}">${b.height.toLocaleString()}</a></td><td class="mono">${short(b.id)}</td><td>${ago(b.timestamp)}</td><td class="r">${b.tx_count}</td><td class="r">${b.weight.toLocaleString()}</td></tr>`).join("") + `</table></section>`;
+    <table><tr><th>Height</th><th>Hash</th><th>Mined</th><th class="r">Txs</th></tr>` +
+    blocks.map(b => `<tr><td><a href="#/block/${b.id}">${b.height.toLocaleString()}</a></td><td class="mono">${short(b.id)}</td><td>${ago(b.timestamp)}</td><td class="r">${b.tx_count}</td></tr>`).join("") + `</table></section>`;
   app.innerHTML = h;
   recentSpends(blocks).catch(() => { document.getElementById("spends").querySelector("p").textContent = "Could not read the last blocks."; });
   if (ref) {
@@ -80,13 +78,12 @@ async function recentSpends(blocks) {
     if (!w || w.length < 2 || !/^c1/.test(w[w.length - 1])) continue;
     const script = w[w.length - 2], items = w.slice(0, -2).filter(Boolean);
     const [, title, who] = leafInfo(script);
-    const bytes = items.reduce((n, it) => n + it.length / 2, 0);
     rows.push(`<tr><td>${ago(x._b.timestamp)}</td><td><a href="#/tx/${x.txid}">${esc(title)}</a><div class="muted" style="font-size:12px">${esc(who)}</div></td>
-      <td class="r">${items.length} sig${items.length === 1 ? "" : "s"}, ${bytes.toLocaleString()} B</td><td class="r">${Math.ceil(x.weight / 4).toLocaleString()} vB</td></tr>`);
+      <td class="r">${Math.ceil(x.weight / 4).toLocaleString()} vB</td></tr>`);
   }
   document.getElementById("spends").innerHTML = `<h2>Latest vault spends</h2><p class="muted">Every vault closed in the last ${Math.min(15, blocks.length)} blocks: which leaf, who had to sign, and what it cost on chain.
     Open a vault in the <a href="/vault.html">playground</a> to add one.</p>` + (rows.length
-    ? `<table><tr><th>When</th><th>Leaf</th><th class="r">Signatures</th><th class="r">Size</th></tr>${rows.join("")}</table>`
+    ? `<table><tr><th>When</th><th>Leaf</th><th class="r">Size</th></tr>${rows.join("")}</table>`
     : `<p class="muted">None in the last ${Math.min(15, blocks.length)} blocks.</p>`);
 }
 function faucetCard() {
@@ -147,10 +144,9 @@ function proofCard(x, p) {
     ["Transaction", x.txid],
     ["Leaf", `${p.title}: ${p.who}`],
     ["Signatures", `${sigs.length} signature${sigs.length === 1 ? "" : "s"}, ${total.toLocaleString()} bytes: ${sigs.join(" + ")}${empty ? ` (${empty} empty slot${empty === 1 ? "" : "s"})` : ""}`],
-    ["Script path", `${p.scriptBytes.toLocaleString()} B leaf, ${p.cbBytes} B control block, ${p.ok ? "folds to the vault address" : "does NOT fold to the address"}`],
-    ["Size", `${x.size.toLocaleString()} bytes, ${Math.ceil(x.weight / 4).toLocaleString()} vB, fee ${x.fee.toLocaleString()} sats`],
+    ["Script path", p.ok ? "folds to the vault address" : "does NOT fold to the vault address"],
+    ["Size", `${Math.ceil(x.weight / 4).toLocaleString()} vB, fee ${x.fee.toLocaleString()} sats`],
   ];
-  if (p.signSeconds != null) rows.push(["Signing", `${p.signSeconds} s for all signatures (reference run)`]);
   rows.push(["Status", x.status.confirmed ? `confirmed in block ${x.status.block_height.toLocaleString()} of surge-pqnet` : "in the mempool"]);
   const text = rows.map(([k, v]) => k.padEnd(13) + v).join("\n");
   return `<section class="card proofcard"><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="pc-t">Post-quantum vault spend</span>
@@ -159,15 +155,12 @@ function proofCard(x, p) {
 }
 async function tx(id) {
   const x = await j("/tx/" + id), vsize = Math.ceil(x.weight / 4);
-  let demo = null; try { demo = await (await fetch("/results.json")).json(); } catch (_) {}
-  const known = demo && demo.spends ? demo.spends.find(s => s.txid === x.txid) : null;
   let card = "";
   let h = `<section class="card"><span class="pill">Transaction</span> ${x.status.confirmed ? `<span class="pill ok">Confirmed</span>` : `<span class="pill or">In mempool</span>`}
     <p class="mono" style="margin:10px 0">${x.txid} <a href="/mempool/signet/tx/${x.txid}" style="font-family:inherit;font-size:13px;margin-left:8px">Open in rbitcoin.space</a></p><table class="kv">
     <tr><td>Block</td><td>${x.status.confirmed ? `<a href="#/block/${x.status.block_hash}">${x.status.block_height.toLocaleString()}</a>, ${ago(x.status.block_time)}` : "not yet"}</td></tr>
     <tr><td>Features</td><td>${txFeatures(x)}</td></tr>
-    <tr><td>Size</td><td>${vsize.toLocaleString()} vB · ${x.weight.toLocaleString()} WU</td></tr><tr><td>Fee</td><td>${x.fee.toLocaleString()} sat</td></tr>
-    <tr><td>Fee rate</td><td>${(x.fee / vsize).toFixed(2)} sat/vB</td></tr></table></section>${flowCard(x)}`;
+    <tr><td>Size</td><td>${vsize.toLocaleString()} vB</td></tr><tr><td>Fee</td><td>${x.fee.toLocaleString()} sat</td></tr></table></section>${flowCard(x)}`;
   x.vin.forEach((v, i) => {
     if (v.is_coinbase) { h += `<section class="card"><h2>Input ${i}</h2><p class="muted" style="margin:0">Coinbase: new coins for the block.</p></section>`; return; }
     h += `<section class="card"><h2>Input ${i}</h2><table class="kv"><tr><td>Spends</td><td class="mono"><a href="#/tx/${v.txid}">${short(v.txid)}</a>:${v.vout}</td></tr>
@@ -177,7 +170,7 @@ async function tx(id) {
     if (v.prevout && v.prevout.scriptpubkey.startsWith("5220") && w.length >= 2) {
       const cb = w[w.length - 1], script = w[w.length - 2], items = w.slice(0, -2), [key, title, who] = leafInfo(script);
       const roles = key ? witnessRoles(script) : [], proof = rootFromControlBlock(script, cb), ok = "5220" + proof.root === v.prevout.scriptpubkey;
-      if (!card && x.vin.length === 1) card = proofCard(x, {title, who, items, roles, scriptBytes: script.length / 2, cbBytes: cb.length / 2, ok, signSeconds: known ? known.sign_seconds : null});
+      if (!card && x.vin.length === 1) card = proofCard(x, {title, who, items, roles, ok});
       h += `<div class="note" style="margin:14px 0"><b>${esc(title)}</b> · signed by ${esc(who)}</div>
         <p class="muted" style="margin:0 0 6px">Leaf script, ${script.length / 2} bytes</p>${scriptView(script)}
         <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));margin-top:16px"><div><p class="muted" style="margin:0 0 6px">Proof that this script is in the vault, recomputed in your browser</p><table class="proof">
