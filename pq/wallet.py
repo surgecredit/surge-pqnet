@@ -9,7 +9,7 @@
   python3 -I pq/wallet.py locks                      # list your vaults
   python3 -I pq/wallet.py unlock TXID:VOUT [--recovery]
 
-Amounts are in tBTC. Env: PQNET_API (default http://3.7.91.89/api), PQNET_WALLET.
+Amounts are in tBTC. Env: PQNET_API (default https://quantum.surge.dev/api), PQNET_WALLET.
 
 Address leaves: <SHRINCS key> OP_CHECKSHRINCS, and <Schnorr key> OP_CHECKSIG.
 Vault leaves:   2-of-3 SHRINCS (any time), and after N blocks one SHRINCS key alone.
@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("shrincs", os.path.join(HERE, "..", "vendor", "shrincs", "shrincs.py"))
 shr = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(shr)
 
-API = os.environ.get("PQNET_API", "http://3.7.91.89/api")
+API = os.environ.get("PQNET_API", "https://quantum.surge.dev/api")
 PATH = os.path.expanduser(os.environ.get("PQNET_WALLET", "~/.pqnet-wallet.json"))
 CTX = b"bitcoin/tapscript"
 DEPTH = 32

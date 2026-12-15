@@ -11,12 +11,12 @@ rbitcoin's open Tripwire and bk-curve work).
 
 ## Try it
 
-- Our approach, in plain words: http://3.7.91.89/quantum.html
-- Vault playground: http://3.7.91.89/vault.html (open a vault, try to cheat, close it)
-- Explorer with the vault inspector and spend proofs: http://3.7.91.89/
-- Mempool-style explorer: http://3.7.91.89/mempool/signet/ ([rbitcoin.space](https://github.com/smolcars/rbitcoin-space)
+- How it works, in plain words: https://quantum.surge.dev/quantum.html
+- Vault playground: https://quantum.surge.dev/vault.html (open a vault, try to cheat, close it)
+- Explorer with the vault inspector and spend proofs: https://quantum.surge.dev/
+- Mempool-style explorer: https://quantum.surge.dev/mempool/signet/ ([rbitcoin.space](https://github.com/smolcars/rbitcoin-space)
   with P2MR labels and tags, `surgecredit/rbitcoin-space` branch `surge/pqnet-p2mr`)
-- Test coins: http://3.7.91.89/#/faucet
+- Test coins: https://quantum.surge.dev/#/faucet
 
 What runs live: the node and a block-signing miner, and a 4-party cb-mpc signer cluster
 running Surge's signer code (surgecredit/surge-signer `feat/pqnet-v2`) with fresh demo keys.

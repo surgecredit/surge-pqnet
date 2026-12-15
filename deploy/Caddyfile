@@ -60,7 +60,7 @@ quantum.surge.dev {
 	header Strict-Transport-Security "max-age=31536000"
 }
 
-# The bare IP, plain HTTP, until the name is live everywhere.
+# Anything else on port 80 (the bare IP, old links) goes to the name over HTTPS.
 :80 {
-	import site
+	redir https://quantum.surge.dev{uri} permanent
 }
