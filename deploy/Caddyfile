@@ -11,7 +11,11 @@ import /etc/caddy/tsn-*.caddy
 	}
 	# rbitcoin.space explorer (deploy/mempool), served under its own base path.
 	handle /mempool* {
-		reverse_proxy 127.0.0.1:8085
+		# The explorer limits per client. Caddy sets the visitor's address here, overwriting any
+		# value the visitor sent; the explorer trusts it only from 127.0.0.1 (mempool.env).
+		reverse_proxy 127.0.0.1:8085 {
+			header_up X-Real-IP {remote_host}
+		}
 	}
 	handle /pg/* {
 		reverse_proxy 127.0.0.1:8091
