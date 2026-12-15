@@ -24,13 +24,23 @@
   <section class="card hero">
     <span class="pill or">Vault playground</span>
     <h1 style="margin-top:12px">Open a vault. Close it like a credit line.</h1>
-    <p>Every Surge credit line locks BTC in its own vault. Each step below is a real transaction checked by the node.
-    Keys are made fresh per vault and held by this server for the demo.</p>
+    <p>Every Surge credit line locks BTC in its own vault. Here every way out of the vault needs a post-quantum (SHRINCS)
+    signature, and the signer network's classical key only ever adds to it. Each step below is a real transaction checked by
+    the node. Your keys are made fresh per vault and held by this server for the demo.</p>
   </section>
 
   <section class="card step" id="s1">
     <h2>1. Open a vault<span class="tick" id="t1"></span></h2>
-    <p class="muted">Makes fresh SHRINCS keys (for the user and for the TSN's post-quantum leaves), takes the TSN's Schnorr key from the demo cb-mpc cluster, builds the vault and funds it with 0.01 tBTC. About 10 s.</p>
+    <p class="muted">Makes your SHRINCS key, takes the signer network's keys (one threshold key on the curve you pick, and each party's own SHRINCS key), builds the vault and funds it with 0.01 tBTC. About 10 s.</p>
+    <div id="curvepick">
+      <p style="margin:0 0 8px;font-weight:600;font-size:14px">Classical curve for the signer network's threshold key</p>
+      <div class="grid" style="margin-bottom:12px">
+        <label class="choice picked" id="c-bk511"><input type="radio" name="curve" value="bk511" checked onchange="pickCurve()" style="margin-right:6px"><b style="display:inline">bk511</b>
+          <span class="muted" style="display:block;margin-top:4px">A new curve proposed for Bitcoin (bip-bk-curves draft): 64-byte keys, 128-byte signatures, about 256-bit classical security.</span></label>
+        <label class="choice" id="c-p521"><input type="radio" name="curve" value="p521" onchange="pickCurve()" style="margin-right:6px"><b style="display:inline">P-521</b>
+          <span class="muted" style="display:block;margin-top:4px">The largest NIST curve, already in many hardware security modules: 66-byte keys, 132-byte signatures, about 260-bit classical security. Our own Schnorr encoding on this chain.</span></label>
+      </div>
+    </div>
     <button class="btn primary" id="open" onclick="openVault()">Open a vault</button>
     <div id="st1" style="margin-top:12px"></div>
   </section>
@@ -39,8 +49,8 @@
   <section class="card step off" id="s3">
     <h2>2. Close the credit line<span class="tick" id="t3"></span></h2>
     <p class="muted">Pick how this credit line ends. A vault closes once.</p>
-    <label style="font-size:14px;display:block;margin:0 0 12px"><input type="checkbox" id="stateless"> Stateless SHRINCS signatures:
-      5,777 bytes each and about 6 s to sign, with no counter to keep. Default is stateful: 548 bytes and up.</label>
+    <label style="font-size:14px;display:block;margin:0 0 12px"><input type="checkbox" id="stateless"> Sign your part stateless:
+      5,777 bytes and about 9 s, with no counter to keep. Default is stateful: 548 bytes and up. The signer network always signs stateless.</label>
     <div class="grid" id="leaves"></div>
     <div id="st3" style="margin-top:12px"></div>
   </section>
@@ -48,7 +58,8 @@
   <section class="card step off" id="s2">
     <details>
       <summary style="cursor:pointer;font-weight:600">Optional: try to cheat<span class="tick" id="t2"></span></summary>
-      <p class="muted">Sign a spend that breaks the rules and ask the node whether it would take it (<code>testmempoolaccept</code>). Nothing is broadcast.</p>
+      <p class="muted">Sign a spend that breaks the rules and ask the node whether it would take it (<code>testmempoolaccept</code>). Nothing is broadcast.
+      The signatures it does carry are real, so the node refuses it for the ones that are missing.</p>
       <div class="grid" id="cheats"></div>
       <div id="st2" style="margin-top:12px"></div>
     </details>
@@ -58,22 +69,20 @@
 <script src="/inspect.js"></script>
 <script>
 // Copy for the leaves and cheat attempts lives here; edit it in one place.
-// One-key vaults (new) and 2-of-3 vaults (made before 11 Dec) read differently.
-const ONE = () => !V || V.users === 1;
+const CL = () => V ? V.curve_label : "classical";
 const LEAF = {
-  get repay_mpc() { return {title: "Repay", kind: "mpc", short: ONE() ? "user + TSN" : "2 of 3 user + TSN",
-    text: ONE() ? "The borrower repaid. The user's key and the signer network's cb-mpc key sign." : "The borrower repaid. Two of the user's three keys and the signer network's cb-mpc key sign."}; },
-  repay_pq:  {title: "Repay, post-quantum", kind: "pq", short: "user + TSN, SHRINCS", text: "Same, but the signer network signs with SHRINCS too."},
-  liq_mpc:   {title: "Liquidate", kind: "mpc", short: "TSN key", text: "The credit line went underwater. The signer network alone sweeps the vault with its cb-mpc key."},
-  liq_pq:    {title: "Liquidate, post-quantum", kind: "pq", short: "TSN, SHRINCS", text: "Same sweep, signed by the signer network with SHRINCS."},
-  exit:      {title: "User exit", kind: "pq", short: "user, after 10 blocks (about 10 min)", text: "The signer network is gone. After the timelock the user takes the BTC back alone."},
+  get repay() { return {title: "Repay", text: `You repaid. Your SHRINCS key signs, and the signer network signs with its ${CL()} threshold key and 3 of its 4 parties' SHRINCS keys.`}; },
+  get liq()   { return {title: "Liquidate", text: `The credit line went underwater. The signer network alone sweeps the vault: its ${CL()} key and 3 of 4 party SHRINCS keys, both required.`}; },
+  exit:  {title: "Exit", text: "The signer network is gone. After 10 blocks (about 10 min) you take the BTC back with your SHRINCS key alone."},
 };
 const CHEAT = {
-  repay_one_user:  {title: "Repay with one user key", text: "The rule is 2 of 3."},
-  repay_no_user:   {title: "Repay without the user", text: "The TSN alone cannot repay: the user's key must sign."},
-  liq_two_parties: {title: "Liquidate with too few TSN keys", text: "The script counts the signatures."},
-  exit_early:      {title: "Exit before the timelock", text: "The rule is 10 blocks."},
+  get classical_only() { return {title: "Liquidate with the classical key only", text: `What someone who broke the ${CL()} key with a quantum computer could sign. No SHRINCS signatures.`}; },
+  no_classical:  {title: "Liquidate without the classical key", text: "Three real SHRINCS signatures, no classical one. Both halves are required."},
+  two_parties:   {title: "Liquidate with 2 of 4 parties", text: "The script counts SHRINCS signatures: 3 are needed."},
+  repay_no_user: {title: "Repay without you", text: "The signer network alone cannot take the repay path."},
+  exit_early:    {title: "Exit before the timelock", text: "The rule is 10 blocks."},
 };
+function pickCurve() { ["bk511", "p521"].forEach(c => $("c-" + c).classList.toggle("picked", $("c-" + c).querySelector("input").checked)); }
 let V = null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -116,9 +125,9 @@ function render() {
   setTicks();
   $("st1").innerHTML = `<div class="note">Vault <a class="mono" href="${RBS}/address/${V.address}">${V.address}</a><br>
     ${(V.funding.value / 1e8).toFixed(2)} tBTC locked in ${txl(V.funding.txid)} · ${V.confirmations ? `<span class="ok">${V.confirmations} confirmation${V.confirmations === 1 ? "" : "s"}</span>` : "waiting for the next block"} · keys made in ${V.keygen_seconds} s
-    ${V.signer ? `<br>TSN key: <b>${esc(V.signer)}</b>` : ""}</div>`;
+    <br>Classical curve: <b>${esc(V.curve_label)}</b> · signer network: <b>${V.signer === "cb-mpc" ? "cb-mpc cluster, 4 parties" : esc(V.signer)}</b></div>`;
   showInspector();
-  $("s1").querySelector("#open").style.display = "none";
+  $("s1").querySelector("#open").style.display = "none"; $("curvepick").style.display = "none";
   ["s2", "s3"].forEach(s => $(s).classList.remove("off"));   // stay readable after close; buttons disable themselves
   const tried = Object.fromEntries(V.cheats.map(c => [c.case, c]));
   $("cheats").innerHTML = Object.entries(CHEAT).filter(([k]) => !V.cheat_cases || V.cheat_cases.includes(k)).map(([k, c]) => {
@@ -136,8 +145,8 @@ function render() {
     const s = V.spend, m = LEAF[s.leaf];
     $("st3").innerHTML = `<div class="note"><b class="ok">Credit line closed: ${m.title}</b> in ${txl(s.txid)}
       <table style="margin-top:8px"><tr><td>Transaction size</td><td class="r">${s.vsize.toLocaleString()} vB</td></tr>
-      <tr><td>Signature size</td><td class="r">${[...new Set(s.signatures.filter(Boolean))].map(n => n.toLocaleString() + " B").join(" · ")}</td></tr>
-      ${(s.leaf === "repay_mpc" || s.leaf === "liq_mpc") && V.signer ? `<tr><td>TSN signature from</td><td class="r">${esc(V.signer)}</td></tr>` : ""}
+      <tr><td>Signatures</td><td class="r">${s.signatures.filter(Boolean).map(n => n.toLocaleString() + " B").join(" + ")}</td></tr>
+      ${s.leaf !== "exit" ? `<tr><td>Signer network</td><td class="r">${V.signer === "cb-mpc" ? "cb-mpc cluster" : esc(V.signer)}</td></tr>` : ""}
       <tr><td>Fee at 2 sat/vB</td><td class="r">${s.fee_sat.toLocaleString()} sat</td></tr><tr><td>Signing time</td><td class="r">${s.sign_seconds} s</td></tr></table></div>
       <div class="row" style="margin-top:12px"><a class="btn dark" href="${RBS}/tx/${s.txid}">See it in the explorer</a><a class="btn" href="/#/tx/${s.txid}">Spend proof</a><button class="btn primary" onclick="location.href='/vault.html'">Open another vault</button></div>`;
   }
@@ -145,7 +154,8 @@ function render() {
 async function refresh() { V = await (await fetch("/pg/vault/" + V.id)).json(); render(); }
 async function openVault() {
   $("open").disabled = true;
-  try { V = await wait(await post("/pg/vault"), $("st1"), "Making keys and funding the vault"); history.replaceState(null, "", "#" + V.id); render(); poll(); }
+  const curve = document.querySelector("input[name=curve]:checked").value;
+  try { V = await wait(await post("/pg/vault", {curve}), $("st1"), "Making keys and funding the vault"); history.replaceState(null, "", "#" + V.id); render(); poll(); }
   catch (e) { $("st1").innerHTML = `<span class="bad">${esc(e.message)}</span>`; $("open").disabled = false; }
 }
 async function cheat(c) {

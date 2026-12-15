@@ -1,0 +1,3 @@
+bip-bk-schnorr/reference.py from rbitcoin-org/bips at 9336bdbf7732562b6a9099754567aafcd0d46bbe (branch bk-tapscript), unchanged.
+License: BSD-2-Clause (the BIP document header).
+Pure Python and variable-time: the playground uses it only for local stand-in keys on test coins.

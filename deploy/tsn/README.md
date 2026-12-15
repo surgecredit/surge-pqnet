@@ -1,9 +1,12 @@
 # Demo TSN on the pqnet box
 
-Four cb-mpc signer parties (3-of-4) in Docker, built from surge-signer `feat/pqnet-p2mr-spend`
-(draft PR #328). Own key generation; nothing is shared with the testnet or mainnet clusters.
-They sign the two Schnorr leaves of playground vaults (`pqnet_p2mr_spend`) and, once the
-contracts below exist, would sign Base Sepolia admin calls with their ECDSA key.
+Four cb-mpc signer parties (3-of-4) in Docker, built from surge-signer `feat/pqnet-v2` plus
+`Dockerfile.pqnet` (adds `pqnet-shrincs`). Own key generation; nothing is shared with the
+testnet or mainnet clusters. For a pqnet vault spend the cluster signs twice: the threshold
+key on the vault's curve (bk511 or P-521) through signgen, and each party's own SHRINCS key
+through `POST /api/v1/pqnet/shrincs-sign` on that party (ports 18080 to 18083, box only).
+Both run the same checks against the pqnet chain first. It also signs Base Sepolia admin
+calls with its ECDSA key (`set-auction-house.py`).
 
 ## Why the internal TLS
 
@@ -16,22 +19,23 @@ With a public domain later, point both Esplora URLs at `https://<domain>/api` in
 ## Steps (root on the box)
 
 1. `bash deploy/install.sh <sha>` for the surge-pqnet commit.
-2. Image: `cd /opt/pqnet-signer && git fetch origin feat/pqnet-p2mr-spend && git checkout --detach <sha>`,
-   then `docker build -t pqnet-signer:<short> -f signer/cmd/ecdsa-mpc-api/deploy/Dockerfile .`
-3. `bash /opt/pqnet-deploy/deploy/tsn/setup.sh` (key generation mode). It prints `esplora tls ok`.
-4. `cd /opt/pqnet-tsn && SIGNER_TAG=<short> docker compose -p pqnet-tsn up -d`
-5. Key generation through the leader on `127.0.0.1:18080`:
-   `POST /api/v1/keygen {"keyid":"pqnet-tsn-1","sessionid":"kg-1"}`, then poll
-   `GET /api/v1/keygen/status?keyid=pqnet-tsn-1&sessionid=kg-1`. Keep `public_key_eddsa` (x-only)
-   and the ECDSA address.
-6. `bash /opt/pqnet-deploy/deploy/tsn/setup.sh --loan-pubkey <public_key_eddsa>`, then
-   `SIGNER_TAG=<short> docker compose -p pqnet-tsn up -d --force-recreate`.
-7. `/etc/pqnet/tsn.env` (root, 0640, group pqnet):
-   `TSN_URL=http://127.0.0.1:18080`, `TSN_KEYID=pqnet-tsn-1`, `TSN_PUBKEY=<public_key_eddsa>`;
-   `systemctl restart pqnet-playground`. New vaults now carry the cluster key.
-8. Check: `bash /opt/pqnet-deploy/deploy/tsn/e2e.sh` opens two vaults, closes one through
-   repay_mpc and one through liq_mpc (Schnorr signatures from the cluster) and tries one cheat.
-   On the page, look for `TSN key: cb-mpc, 3 of 4 parties`.
+2. Image: `cd /opt/pqnet-signer && git fetch origin feat/pqnet-v2 && git checkout --detach <sha> && git submodule update --init`,
+   then `docker build -t pqnet-signer:base-<short> -f signer/cmd/ecdsa-mpc-api/deploy/Dockerfile .` and
+   `docker build -t pqnet-signer:<short> --build-arg BASE=pqnet-signer:base-<short> -f /opt/pqnet-deploy/deploy/tsn/Dockerfile.pqnet .`
+3. `bash /opt/pqnet-deploy/deploy/tsn/setup.sh --loan-pubkey <existing loan key>` (first time: no argument,
+   key generation mode). It prints `esplora tls ok`.
+4. `SIGNER_TAG=<short> bash /opt/pqnet-tsn/shrincs-keys.sh`: one SHRINCS key per party, in its own data volume
+   (refuses to overwrite), public keys to `/opt/pqnet-tsn/shrincs-pubkeys.txt`.
+5. `cd /opt/pqnet-tsn && SIGNER_TAG=<short> docker compose -p pqnet-tsn up -d --force-recreate`
+6. Key generation through the leader on `127.0.0.1:18080`, once per curve:
+   `POST /api/v1/keygen {"keyid":"pqnet-bk511","sessionid":"kg-bk511","schnorr_curve":"bk511"}`, then poll
+   `GET /api/v1/keygen/status?keyid=pqnet-bk511&sessionid=kg-bk511` and keep `public_key_eddsa` (64 bytes).
+   Same with `pqnet-p521` and `p521` (66 bytes).
+7. `bash /opt/pqnet-deploy/deploy/tsn/setup.sh --loan-pubkey <loan key> --tsn-keys bk511=<hex>,p521=<hex>`, then step 5 again.
+8. `python3 /opt/pqnet-tsn/playground-config.py bk511=pqnet-bk511:<hex> p521=pqnet-p521:<hex>` writes
+   `/etc/pqnet/tsn.json`; `systemctl restart pqnet-playground`. New vaults now use the cluster.
+9. Check: `bash /opt/pqnet-deploy/deploy/tsn/e2e.sh` opens a vault per curve and leaf, tries every cheat (all must be
+   refused) and closes the vaults through liq and repay with cluster signatures. It ends with `e2e ok`.
 
 Configs need `cluster.membership.leader_api_url` (the parties pull the roster from the leader;
 without it health stays degraded and keygen is refused) and `SIGNER_ALLOW_LOCAL_KMS=1` (the share

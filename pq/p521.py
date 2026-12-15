@@ -1,4 +1,4 @@
-"""P-521 Schnorr for surge-pqnet's OP_CHECKSIGP521 leaves (our encoding, not a BIP).
+"""P-521 Schnorr for surge-pqnet: 66-byte keys in OP_CHECKSIG, key_version 4 (our encoding, not a BIP).
 
 BIP340 carried over to NIST P-521 with SHA-512: 66-byte x-only keys with even y,
 132-byte signatures r || s, challenge e = int(tagged_sha512("P521Schnorr/challenge",

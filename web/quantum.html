@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post-quantum Surge vaults: our approach</title>
+<meta name="description" content="How Surge plans a post-quantum version of its Bitcoin vaults: SHRINCS, P-521 Schnorr, and why every way out of a vault needs a post-quantum signature.">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .prose > p, .prose > ul { max-width: 760px }
+  .prose p, .prose li { color: var(--ink-muted) }
+  .prose li { margin: 0 0 8px }
+  .rule { background: var(--ink); color: #fff; border: 0 }
+  .rule h2 { font-size: 21px; margin: 10px 0 8px }
+  .rule p { color: rgba(255,255,255,.8); max-width: 760px; margin: 0 }
+  .three { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 8px }
+  .opt { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 16px }
+  .opt h3 { margin: 6px 0 6px; font-size: 16px }
+  .opt p { margin: 0; font-size: 14px; color: var(--ink-muted) }
+  details.faq { border-top: 1px solid var(--line); padding: 12px 0 }
+  details.faq:first-of-type { border-top: 0 }
+  details.faq summary { cursor: pointer; font-weight: 600 }
+  details.faq p { color: var(--ink-muted); margin: 8px 0 0; max-width: 760px }
+</style>
+</head>
+<body>
+<main>
+  <section class="card hero">
+    <span class="pill or">Research · not on mainnet</span>
+    <h1 style="margin-top:12px">Post-quantum Surge vaults.<br>What we are building, and why.</h1>
+    <p>Every Surge credit line locks BTC in its own Bitcoin vault. This page explains how a post-quantum version of that vault
+    would work, which signature types it uses, and the rule we hold it to. The vaults on this site run on our own test chain.
+    Nothing about live Surge vaults changes, and nothing here is a launch date.</p>
+    <div class="row"><a class="btn primary" href="/vault.html">Try the vault playground</a><a class="btn" href="/">Open the explorer</a></div>
+  </section>
+
+  <section class="card prose">
+    <h2>Is my BTC safe in Surge today?</h2>
+    <p>Yes. No computer that exists today can derive a Bitcoin private key from a public key, and that holds for every Bitcoin
+    wallet, not only Surge. A quantum computer large enough to do it would have to be built first, and the Bitcoin community is
+    already working on new address types and signatures for that day.</p>
+    <p>Live Surge vaults are Taproot outputs. Like every Taproot output, the vault's key is on chain from the moment it is funded.
+    Today that is fine. Against a future quantum computer it is the thing to fix, which is why we are working on the vault below
+    now, before Bitcoin settles on its upgrade, rather than after.</p>
+  </section>
+
+  <section class="card rule">
+    <span class="pill or">The rule</span>
+    <h2>Every way out of a vault needs a post-quantum signature.</h2>
+    <p>A classical signature (bk511 or P-521 Schnorr) may be required alongside it. It never replaces it.
+    A vault with one classical-only path is only as strong as that path, however many post-quantum paths sit next to it.</p>
+  </section>
+
+  <section class="card prose">
+    <h2>Why a threshold Schnorr key is not enough</h2>
+    <p>Surge's signer network holds its Bitcoin key as a threshold key: no single party has it, and several must work together
+    to sign. It is tempting to conclude that a quantum attacker would also have to break several parties, or that a vault leaf
+    signed only by that key is safe because the key is hidden. Neither holds.</p>
+    <ul>
+      <li><b>A threshold key is still one public key.</b> The parties sign for one secp256k1 point. A quantum attack works on that
+      point and recovers the whole private key at once. How many shares exist, and where they live, does not matter.</li>
+      <li><b>The key does not stay hidden.</b> A P2MR vault keeps its scripts off chain until a spend, but the signer key appears
+      in the first spend that uses it, in any vault. Signer keys are long-lived and cover many vaults, so one revealed key is a
+      key for all of them. Derived child keys do not help: a parent public key and its children fall together.</li>
+      <li><b>The scripts are meant to be public.</b> We want anyone to be able to rebuild a vault address from on-chain data and
+      check it. That same data lets an attacker rebuild the spending path. Hiding cannot be the defence.</li>
+      <li><b>A spend in the mempool is a target.</b> A fast enough attacker could recover the key from a pending spend and race
+      it with their own. Waiting for a spend to reveal the key is not a safe place to stand.</li>
+    </ul>
+    <p>So a liquidation path signed only by the signer network's Schnorr key would let anyone who breaks that one key take every
+    vault that has it. In the post-quantum vault, that path also needs the signers' post-quantum signatures.</p>
+  </section>
+
+  <section class="card">
+    <h2>The post-quantum vault</h2>
+    <p class="muted">One P2MR output (Pay to Merkle Root, BIP 360 draft) per credit line. P2MR has no key path, so there is no
+    key on chain until a spend. Three ways out, as in today's vault.</p>
+    <table>
+      <tr><th>Path</th><th>When</th><th>Post-quantum part</th><th>Classical part</th></tr>
+      <tr><td><b>Repay</b></td><td>The borrower repays and takes the BTC back</td><td>Borrower SHRINCS key, plus signer-network SHRINCS keys (k-of-n)</td><td>Signer-network threshold Schnorr key on a larger curve (bk511 or P-521)</td></tr>
+      <tr><td><b>Liquidation</b></td><td>The credit line is liquidated under the market's rules</td><td>Signer-network SHRINCS keys (k-of-n)</td><td>Signer-network threshold Schnorr key on a larger curve (bk511 or P-521)</td></tr>
+      <tr><td><b>Exit</b></td><td>The signer network is gone; the borrower waits out the timelock</td><td>Borrower SHRINCS key</td><td>None on this site (a borrower curve key could be added)</td></tr>
+    </table>
+    <p class="muted" style="margin-top:12px">"k-of-n" here is 3 of 4: each of the four signer parties holds its own SHRINCS key, and
+    the script counts the signatures. The threshold key is one key that cb-mpc splits across the same four parties.
+    Why keep a classical signature at all: SHRINCS is new. If a flaw is ever found in it,
+    the classical signature still has to be forged too. An attacker needs to break both, which is the point of a hybrid.</p>
+  </section>
+
+  <section class="card">
+    <h2>The signature types</h2>
+    <p class="muted">What each one protects against, and what it costs.</p>
+    <div class="three">
+      <div class="opt"><span class="pill ok">Post-quantum</span><h3>SHRINCS</h3>
+        <p>Hash-based signatures (draft). Security rests only on hash functions, which quantum computers do not break.
+        48-byte keys. A signature is 5,777 bytes with no state to keep, or 548 bytes and up when the signer keeps a counter.
+        No threshold version yet, so the signer network uses one SHRINCS key per party and the script counts them.</p></div>
+      <div class="opt"><span class="pill or">More classical margin</span><h3>bk511 or P-521 Schnorr</h3>
+        <p>The same Schnorr signatures Bitcoin uses, on a much larger curve. A quantum computer needs more resources to break them,
+        which buys time, but they are still elliptic-curve cryptography and not post-quantum on their own. bk511 is a curve
+        proposed for Bitcoin tapscript (64-byte keys, 128-byte signatures, charged about 4 times the validation weight of a
+        secp256k1 signature). P-521 is the largest NIST curve and the one the Bitcoin Core post-quantum proposal names
+        (66-byte keys, 132-byte signatures; no encoding is fixed yet, so this site uses its own).
+        Used here only as the classical half of a hybrid.</p></div>
+      <div class="opt"><span class="pill">Today</span><h3>secp256k1 Schnorr</h3>
+        <p>What every Taproot wallet, and today's Surge vault, uses. 32-byte keys, 64-byte signatures. Safe against everything
+        that exists today, broken by a large enough quantum computer.</p></div>
+    </div>
+    <div class="note" style="margin-top:14px"><b>What you pick in the playground:</b> the curve for the signer network's half,
+    bk511 or P-521. Your own key is SHRINCS. Neither curve is offered alone, because neither is post-quantum. We run both because
+    Bitcoin has not chosen between them, and on chain they cost almost the same (4 bytes apart).</div>
+  </section>
+
+  <section class="card">
+    <h2>What it costs on chain</h2>
+    <p class="muted">Measured with the code on this site. The borrower signs stateful SHRINCS (548 bytes and up); the signer
+    network signs stateless (5,777 bytes each), because a key on a server that can be restored from a backup could reuse a
+    one-time key.</p>
+    <div class="scroll"><table>
+      <tr><th>Spend</th><th class="r">Today's vault</th><th class="r">bk511</th><th class="r">P-521</th></tr>
+      <tr><td>Liquidation</td><td class="r">about 145 vB</td><td class="r">4,547 vB</td><td class="r">4,548 vB</td></tr>
+      <tr><td>Repay</td><td class="r">–</td><td class="r">4,697 vB</td><td class="r">4,699 vB</td></tr>
+      <tr><td>Exit</td><td class="r">–</td><td class="r">259 vB</td><td class="r">259 vB</td></tr>
+    </table></div>
+    <p class="muted" style="margin-top:12px">"Today's vault" is the secp256k1-only liquidation leaf, measured on this chain's earlier version, for scale. A post-quantum
+    liquidation or repay is about 30 times larger, almost all of it the three stateless SHRINCS signatures, so its fee is too.
+    Smaller stateless SHRINCS parameters are under discussion and would cut this.</p>
+  </section>
+
+  <section class="card prose">
+    <h2>Where this stands</h2>
+    <ul>
+      <li><b>Running on this site:</b> a test chain with P2MR, SHRINCS, bk511, P-521 and Tripwire active; vaults where every
+      path needs a SHRINCS signature; a 4-party signer cluster running Surge's signer code with fresh test keys, signing the
+      classical half as one threshold key and the post-quantum half as one SHRINCS key per party; and the cheats the chain
+      refuses, including a liquidation signed with the classical key alone.</li>
+      <li><b>Not decided:</b> P2MR, SHRINCS, the bk curves and Tripwire are proposals, and P-521 in tapscript has no agreed
+      encoding. None is active on a public Bitcoin network. Which of them Bitcoin adopts, and when, decides what a live Surge
+      vault can use. We follow that work and test against it here.</li>
+      <li><b>Not on this site:</b> anything to do with live Surge credit lines. Their vaults and keys are separate and unchanged.</li>
+    </ul>
+  </section>
+
+
+  <section class="card">
+    <h2>The terms, in plain words</h2>
+    <p class="muted">The words that come up in every post-quantum discussion about Bitcoin.</p>
+    <details class="faq"><summary>What a quantum computer would actually break</summary>
+      <p>Bitcoin signatures rest on one hard problem: given a public key, find the private key. A large quantum computer running
+      Shor's algorithm solves exactly that problem. It does not break hashing, so coins whose public key has never been shown are
+      far safer than coins whose key is on chain. Today's machines are nowhere near the size needed.</p></details>
+    <details class="faq"><summary>Keys at rest vs keys in flight</summary>
+      <p><b>At rest:</b> the public key sits on chain for months or years, so an attacker has all the time in the world.
+      Taproot addresses work this way. <b>In flight:</b> the key only appears when you spend, and the attacker has the few minutes
+      before the next block to break it and race your transaction. The first is the bigger near-term worry, but neither is fine
+      for a key that signs often.</p></details>
+    <details class="faq"><summary>Taproot (P2TR) and P2MR</summary>
+      <p>A Taproot address is one public key that can also hide a tree of spending scripts. Anyone who breaks that key can skip
+      the scripts and spend directly (the "key path"). P2MR (Pay to Merkle Root, BIP 360) is Taproot without that key: the address
+      is only a fingerprint of the script tree, so there is nothing to break until a script is used.</p></details>
+    <details class="faq"><summary>Leaves and the script tree</summary>
+      <p>Each way to spend a vault (repay, liquidation, exit) is a small script called a leaf. The address commits to all of them,
+      but a spend reveals only the one leaf it uses, plus hashes that prove it belongs to the tree.</p></details>
+    <details class="faq"><summary>NUMS key</summary>
+      <p>"Nothing up my sleeve": a public key built so that nobody can know its private key, for example by hashing a fixed
+      string. Today's Surge vaults use one so the key path cannot be used. It holds only while nobody can break the curve.</p></details>
+    <details class="faq"><summary>SHRINCS, stateful and stateless</summary>
+      <p>A hash-based signature scheme proposed for Bitcoin. It needs only hash functions, so quantum computers do not help against
+      it. Its trick: a small signature (548 bytes and up) if the signer keeps a counter of how many times it has signed, and a large
+      one (5,777 bytes) that needs no counter. Reusing a counter value is dangerous, so anything that can be restored from a backup
+      should sign stateless.</p></details>
+    <details class="faq"><summary>bk383, bk511 and P-521</summary>
+      <p>Larger elliptic curves. They are the same kind of maths as today's secp256k1, just with bigger numbers, so they cost a
+      quantum computer more to break but do not stop it. bk383 and bk511 were designed for Bitcoin with the same shape as
+      secp256k1 and are faster. P-521 is an existing NIST standard. Their job is to be the classical half of a hybrid.</p></details>
+    <details class="faq"><summary>Hybrid signatures</summary>
+      <p>Require two signatures of different kinds, for example SHRINCS AND bk511. A thief has to break both: the quantum attack
+      breaks only the curve, and a flaw in the new hash-based scheme breaks only SHRINCS. The price is size.</p></details>
+    <details class="faq"><summary>Tripwire</summary>
+      <p>A proposed early-warning system. Bitcoin would plant canary keys for each key type that nobody holds the private key
+      for. If anyone ever spends a canary, that is proof the key type has been broken. From the next block on, every script that
+      opted in (by putting <code>OP_TRIPSIG</code> or <code>OP_TRIPSHRINCS</code> between a key and its signature check) stops accepting that key, so coins
+      can only leave through their other paths, such as a SHRINCS one.</p>
+      <p>The catch: it only fires if someone spends the canary. An attacker can steal quietly from real targets first and never
+      touch it. That is why we do not rely on it: in our vault every path already needs a post-quantum signature, so a tripwire
+      would only add an extra lock, not the main one. It is active on this chain; our vault scripts do not opt in.</p></details>
+    <details class="faq"><summary>Threshold signing (the signer network)</summary>
+      <p>Several independent parties each hold a share of one key and must cooperate to sign; no single party can sign alone.
+      It protects against one party being hacked. It does not protect against a quantum computer, which attacks the one shared
+      public key, not the parties.</p></details>
+    <details class="faq"><summary>Soft fork, activation, signet and regtest</summary>
+      <p>New rules like P2MR reach Bitcoin as a soft fork: nodes start enforcing them from an agreed block height. Until then they
+      run only on test networks. Signet is a public test network whose blocks are signed by a known party (ours is our own
+      signet); regtest is a private one on a single machine.</p></details>
+  </section>
+
+  <section class="card">
+    <h2>Questions</h2>
+    <details class="faq"><summary>Do I need to do anything with my Surge credit line?</summary>
+      <p>No. Live vaults are unchanged, and there is no quantum computer today that threatens them.</p></details>
+    <details class="faq"><summary>When will post-quantum vaults be live?</summary>
+      <p>Only after Bitcoin activates a post-quantum address type and signature. There is no date for that yet. This site is
+      where we test the design in the meantime.</p></details>
+    <details class="faq"><summary>Why not just move to a bigger curve? It is much smaller.</summary>
+      <p>bk511 and P-521 are still elliptic-curve cryptography. It raises the bar for a quantum attacker, it does not remove it. It is
+      useful as the classical half of a hybrid, not as the protection.</p></details>
+    <details class="faq"><summary>P2MR hides the keys. Is that not enough?</summary>
+      <p>It removes the key from the address, which matters for coins that sit untouched. It does not help once a key has been
+      used in any spend, and signer keys are used all the time. That is why every path also needs a post-quantum signature.</p></details>
+    <details class="faq"><summary>What about the USDC side on Base?</summary>
+      <p>Base accounts and contracts use Ethereum's signatures, so that side follows Ethereum's own post-quantum migration.
+      The Bitcoin vault is the part we design ourselves, and it is the part this site covers.</p></details>
+    <details class="faq"><summary>Can I check this myself?</summary>
+      <p>Yes. The node is open source, the chain is public, and every vault spend on the explorer shows its script and recomputes
+      the vault address in your browser. Instructions are in the project README.</p></details>
+  </section>
+</main>
+<script src="/nav.js"></script>
+</body>
+</html>

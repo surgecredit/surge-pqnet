@@ -21,45 +21,18 @@ const btc = s => (s / 1e8).toFixed(8).replace(/\.?0+$/, "");
 const ago = ts => { const s = Math.max(0, Math.round(Date.now() / 1000 - ts)); return s < 60 ? s + " s ago" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; };
 const when = ts => new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC";
 
-// ---- leaf scripts ----
-const OPS = {0x00:"OP_0",0x75:"OP_DROP",0x9c:"OP_NUMEQUAL",0x9d:"OP_NUMEQUALVERIFY",0xac:"OP_CHECKSIG",0xad:"OP_CHECKSIGVERIFY",
-  0xba:"OP_CHECKSIGADD",0xb2:"OP_CHECKSEQUENCEVERIFY",0xd2:"OP_CHECKSHRINCS",0xd3:"OP_CHECKSHRINCSVERIFY",0xd4:"OP_CHECKSHRINCSADD"};
-function decodeScript(hex) {
-  const b = hex.match(/../g).map(x => parseInt(x, 16)); const out = []; let i = 0;
-  while (i < b.length) {
-    const op = b[i++]; let n = -1;
-    if (op >= 1 && op <= 75) n = op; else if (op === 0x4c) n = b[i++]; else if (op === 0x4d) { n = b[i] | b[i+1] << 8; i += 2; }
-    if (n >= 0) {
-      const d = hex.slice(i * 2, (i + n) * 2); i += n;
-      if (n === 49 && d.startsWith("00")) out.push({c:"op-shr", t:"<SHRINCS key " + short(d.slice(2)) + ">"});
-      else if (n === 32) out.push({c:"op-sch", t:"<Schnorr key " + short(d) + ">"});
-      else out.push({c:"op-d", t:"<" + (n <= 4 ? parseInt(d.match(/../g).reverse().join(""), 16) : n + " bytes") + ">"});
-    } else if (op >= 0x51 && op <= 0x60) out.push({c:"op-d", t:"OP_" + (op - 0x50)});
-    else out.push({c: op >= 0xd2 && op <= 0xd4 ? "op-shr" : "op-k", t: OPS[op] || "0x" + op.toString(16)});
-  }
-  return out;
-}
-const scriptHtml = hex => decodeScript(hex).map(o => `<span class="${o.c}">${esc(o.t)}</span>`).join("\n");
-function leafInfo(script) {
-  const ops = decodeScript(script).map(x => x.t).join(" ");
-  const shr = (ops.match(/SHRINCS key/g) || []).length, sch = (ops.match(/Schnorr key/g) || []).length;
-  const U = n => n === 1 ? "User SHRINCS key" : "2 of 3 user SHRINCS keys";
-  if (ops.includes("CHECKSEQUENCEVERIFY")) return ["exit", "User exit after the timelock", U(shr)];
-  if ((shr === 1 || shr === 3) && sch === 1) return ["repay_mpc", "Repay", U(shr) + " + TSN Schnorr key"];
-  if (shr === 5 || shr === 7) return ["repay_pq", "Repay, post-quantum", U(shr - 4) + " + TSN SHRINCS keys"];
-  if (shr === 0 && sch === 1) return ["liq_mpc", "Liquidation", "TSN Schnorr key (cb-mpc)"];
-  if (shr === 4) return ["liq_pq", "Liquidation, post-quantum", "TSN SHRINCS keys"];
-  return ["", "Script path", shr + " SHRINCS / " + sch + " Schnorr keys"];
-}
+// ---- leaf scripts (decoding lives in inspect.js) ----
+const leafInfo = script => leafKind(script);
 function witnessLabel(hex) {
   const n = hex.length / 2;
   if (n === 0) return ["Empty slot", "this key did not sign"];
-  if (n === 64 || n === 65) return ["Schnorr signature", "BIP340"];
+  if (n === 64 || n === 65) return ["Schnorr signature", "secp256k1, BIP340"];
+  if (n === 128) return ["Schnorr signature", "bk511"];
+  if (n === 132) return ["Schnorr signature", "P-521"];
   if (n === 5777) return ["SHRINCS signature", "stateless"];
   if (n >= 400) return ["SHRINCS signature", "stateful"];
   return [n + " bytes", ""];
 }
-const VAULT_LEAVES = [["repay_mpc","Repay"],["repay_pq","Repay, PQ"],["liq_mpc","Liquidate"],["liq_pq","Liquidate, PQ"],["exit","Exit"]];
 
 // ---- views ----
 async function home() {
@@ -69,19 +42,20 @@ async function home() {
   let h = `<section class="card hero">
     <span class="pill or">Experiment · draft BIPs</span>
     <h1 style="margin-top:12px">A Surge vault,<br>post-quantum.</h1>
-    <p>One P2MR output (BIP 360 draft) per credit line, with five ways to spend it. The signers can use today's threshold Schnorr key
-    or SHRINCS hash-based keys (draft). A real node checks every block and spend. In the playground, Repay and Liquidate are
-    co-signed live by a cb-mpc signer cluster, and every signer re-checks the vault on chain before it signs.</p>
-    <div class="row"><a class="btn primary" href="/vault.html">Open a vault</a><a class="btn" href="#/faucet">Get test coins</a></div>
+    <p>One P2MR output (BIP 360 draft) per credit line. Every way out needs a SHRINCS post-quantum signature (draft). The signer
+    network's classical threshold key, on bk511 or P-521 (drafts), is required next to it, never instead of it. A real node
+    checks every block and spend, and in the playground the signer network signs live: each party re-checks the vault on chain
+    before it signs.</p>
+    <div class="row"><a class="btn primary" href="/vault.html">Open a vault</a><a class="btn" href="/quantum.html">Our approach</a><a class="btn" href="#/faucet">Get test coins</a></div>
     <div class="stats">
       <div class="stat"><b>${Number(height).toLocaleString()}</b><span>blocks</span></div>
       <div class="stat"><b>1 min</b><span>block time</span></div>
       <div class="stat"><span>last block</span><b>${ago(last.timestamp)}</b></div>
-      <div class="stat"><b>5</b><span>leaves per vault</span></div>
+      <div class="stat"><b>3</b><span>leaves per vault</span></div>
     </div></section>`;
-  const ref = demo && demo.runs && demo.runs.find(r => r.stateful) || (demo && demo.runs && demo.runs[0]);
+  const ref = demo && demo.vaults && (demo.vaults.bk511 || demo.vaults.p521);
   if (ref) h += `<section class="card" id="inspect"></section>`;
-  if (demo && demo.runs && demo.runs.length) h += demoCard(demo);
+  if (demo && demo.spends && demo.spends.length) h += demoCard(demo);
   h += `<section class="card" id="spends"><h2>Latest vault spends</h2><p class="muted">Loading the last blocks…</p></section>`;
   h += faucetCard();
   h += `<section class="card"><h2>Latest blocks</h2><p class="muted">Every block is signed by the chain's one block-signing key (BIP325).</p>
@@ -92,8 +66,8 @@ async function home() {
   if (ref) {
     // Check the rebuilt root against the chain, not against results.json: read the output the reference spend consumed.
     let onchain = null;
-    try { const sp = ref.spends.find(s => s.label === "liq_mpc"); if (sp) onchain = (await j("/tx/" + sp.txid)).vin[0].prevout.scriptpubkey; } catch (_) {}
-    mountInspector(document.getElementById("inspect"), buildPQVault(ref.leaves), {address: ref.vault_address, onchainSpk: onchain, used: null,
+    try { onchain = (await j("/tx/" + ref.spend_txid)).vin[0].prevout.scriptpubkey; } catch (_) {}
+    mountInspector(document.getElementById("inspect"), buildPQVault(ref.leaves), {address: ref.address, onchainSpk: onchain, used: null,
       title: "Inside the vault"});
   }
 }
@@ -122,28 +96,28 @@ function faucetCard() {
     <p id="fres" class="mono" style="margin:10px 0 0"></p></section>`;
 }
 function demoCard(d) {
-  // One row per leaf, both signature modes on one scale, so the sizes compare honestly.
+  // One row per leaf, both curves on one scale, so the sizes compare honestly.
   const by = {};
-  for (const run of d.runs) for (const s of run.spends) if (!s.label.startsWith("fund")) (by[s.label] ||= {})[run.stateful ? "sf" : "sl"] = s;
-  const all = Object.values(by).flatMap(m => [m.sl, m.sf]).filter(Boolean), max = Math.max(...all.map(s => s.vsize));
-  const cell = s => s ? `<a class="mono" href="#/tx/${s.txid}" title="${s.txid}">${s.vsize.toLocaleString()} vB</a><div class="muted" style="font-size:12px">${s.fee_sat.toLocaleString()} sat fee</div>` : "–";
+  for (const sp of d.spends) (by[sp.leaf] ||= {})[sp.curve] = sp;
+  const max = Math.max(...d.spends.map(s => s.vsize));
+  const cell = s => s ? `<a class="mono" href="#/tx/${s.txid}" title="${s.txid}">${s.vsize.toLocaleString()} vB</a>` : "–";
   const bar = (s, cls) => s ? `<div class="bar ${cls}"><i style="width:${Math.max(1.5, 100 * s.vsize / max)}%"></i></div>` : "";
-  let h = `<section class="card"><h2>Reference run</h2><p class="muted">Recorded with the 2-of-3 user key vault; playground vaults now use one user key, which makes Repay about 165 vB smaller.
-    One vault per leaf, each spent on this chain twice: once with stateless
-    SHRINCS signatures (5,777 bytes, no counter to keep) and once with stateful ones (548 bytes and up). Click a size to open the transaction.</p>
-    <table class="ref"><tr><th>Leaf</th><th class="r">Stateless</th><th class="r">Stateful</th><th style="width:38%">Size, same scale</th><th class="r">Stateful saves</th></tr>` +
-    VAULT_LEAVES.filter(([k]) => by[k]).map(([k, label]) => {
-      const { sl, sf } = by[k], save = sl && sf && sl.vsize > sf.vsize ? Math.round(100 * (1 - sf.vsize / sl.vsize)) + "%" : "same";
-      return `<tr><td>${esc(label)}</td><td class="r">${cell(sl)}</td><td class="r">${cell(sf)}</td>
-        <td>${bar(sl, "pale")}${bar(sf, "")}</td><td class="r">${save}</td></tr>`;
-    }).join("") + `</table>
-    <div class="row muted" style="margin-top:8px;font-size:12px;gap:14px"><span><span class="key pale"></span> stateless</span><span><span class="key"></span> stateful</span>
-      <span>Liquidate is the TSN's one Schnorr signature, so it is 145 vB either way.</span></div>`;
+  const name = {repay: "Repay", liq: "Liquidate", exit: "Exit"};
+  let h = `<section class="card"><h2>Reference run</h2><p class="muted">One vault per leaf and curve, each spent on this chain. Your signature is stateful
+    SHRINCS (548 bytes and up); the signer network's are stateless (5,777 bytes each), because a key held by a server has no
+    safe way to keep a counter. Tap a size to open the transaction.</p>
+    <div class="scroll"><table class="ref"><tr><th>Leaf</th><th class="r">bk511</th><th class="r">P-521</th><th style="width:38%">Size, same scale</th></tr>` +
+    ["repay", "liq", "exit"].filter(k => by[k]).map(k => { const m = by[k];
+      return `<tr><td>${name[k]}</td><td class="r">${cell(m.bk511)}</td><td class="r">${cell(m.p521)}</td><td>${bar(m.bk511, "")}${bar(m.p521, "pale")}</td></tr>`;
+    }).join("") + `</table></div>
+    <div class="row muted" style="margin-top:8px;font-size:12px;gap:14px"><span><span class="key"></span> bk511</span><span><span class="key pale"></span> P-521</span>
+      <span>Most of the size is the three stateless SHRINCS signatures from the signer network.</span></div>`;
   const neg = {};
-  for (const run of d.runs) for (const n of run.negative) (neg[n.case] ||= []).push(n);
-  h += `<h3 style="font-size:14px;margin:18px 0 6px">Spends the chain refused, in both modes</h3><div class="row">` +
+  for (const n of (d.refused || []).concat(d.allowed_cheats || [])) (neg[n.case] ||= []).push(n);
+  for (const n of d.allowed_cheats || []) n.allowed = true;
+  h += `<h3 style="font-size:14px;margin:18px 0 6px">Spends the chain refused, on both curves</h3><div class="row">` +
     Object.entries(neg).map(([c, ns]) => { const bad = ns.some(n => n.allowed);
-      return `<span class="pill ${bad ? "bad" : "ok"}" title="${esc(ns.map(n => n.reason).join(" / "))}">${bad ? "Accepted" : "Rejected"}: ${esc(c)}</span>`; }).join("") + `</div>`;
+      return `<span class="pill ${bad ? "bad" : "ok"}" title="${esc(ns.map(n => n.reason).join(" / "))}">${bad ? "Accepted" : "Refused"}: ${esc(c)}</span>`; }).join("") + `</div>`;
   return h + `</section>`;
 }
 async function block(id) {
@@ -159,7 +133,9 @@ async function block(id) {
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 function sigPart(hex, role) {
   const n = hex.length / 2;
-  if (n === 64 || n === 65) return `${n} Schnorr (${role})`;
+  if (n === 64 || n === 65) return `${n} Schnorr secp256k1 (${role})`;
+  if (n === 128) return `128 Schnorr bk511 (${role})`;
+  if (n === 132) return `132 Schnorr P-521 (${role})`;
   if (n === 5777) return `5,777 SHRINCS (${role}, stateless)`;
   const ctr = (n - 548) / 16;
   return `${n.toLocaleString()} SHRINCS (${role}${Number.isInteger(ctr) && ctr >= 0 ? `, ${ordinal(ctr + 1)} stateful leaf` : ""})`;
@@ -184,7 +160,7 @@ function proofCard(x, p) {
 async function tx(id) {
   const x = await j("/tx/" + id), vsize = Math.ceil(x.weight / 4);
   let demo = null; try { demo = await (await fetch("/results.json")).json(); } catch (_) {}
-  const known = demo ? demo.runs.flatMap(r => r.spends).find(s => s.txid === x.txid) : null;
+  const known = demo && demo.spends ? demo.spends.find(s => s.txid === x.txid) : null;
   let card = "";
   let h = `<section class="card"><span class="pill">Transaction</span> ${x.status.confirmed ? `<span class="pill ok">Confirmed</span>` : `<span class="pill or">In mempool</span>`}
     <p class="mono" style="margin:10px 0">${x.txid} <a href="/mempool/signet/tx/${x.txid}" style="font-family:inherit;font-size:13px;margin-left:8px">Open in rbitcoin.space</a></p><table class="kv">
@@ -200,11 +176,11 @@ async function tx(id) {
     const w = v.witness || [];
     if (v.prevout && v.prevout.scriptpubkey.startsWith("5220") && w.length >= 2) {
       const cb = w[w.length - 1], script = w[w.length - 2], items = w.slice(0, -2), [key, title, who] = leafInfo(script);
-      const roles = key ? witnessRoles(script, key) : [], proof = rootFromControlBlock(script, cb), ok = "5220" + proof.root === v.prevout.scriptpubkey;
+      const roles = key ? witnessRoles(script) : [], proof = rootFromControlBlock(script, cb), ok = "5220" + proof.root === v.prevout.scriptpubkey;
       if (!card && x.vin.length === 1) card = proofCard(x, {title, who, items, roles, scriptBytes: script.length / 2, cbBytes: cb.length / 2, ok, signSeconds: known ? known.sign_seconds : null});
       h += `<div class="note" style="margin:14px 0"><b>${esc(title)}</b> · signed by ${esc(who)}</div>
-        <p class="muted" style="margin:0 0 6px">Leaf script, ${script.length / 2} bytes</p>${scriptView(script, key)}
-        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:16px"><div><p class="muted" style="margin:0 0 6px">Proof that this script is in the vault, recomputed in your browser</p><table class="proof">
+        <p class="muted" style="margin:0 0 6px">Leaf script, ${script.length / 2} bytes</p>${scriptView(script)}
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));margin-top:16px"><div><p class="muted" style="margin:0 0 6px">Proof that this script is in the vault, recomputed in your browser</p><table class="proof">
         <tr><td>Leaf hash</td><td class="mono">${short(proof.leaf)}</td></tr>` +
         proof.steps.map((st, n) => `<tr><td>+ sibling ${n + 1}</td><td class="mono">${short(st.sibling)} → ${short(st.to)}</td></tr>`).join("") +
         `<tr><td>Vault address</td><td>${ok ? `<span class="ok">root matches the output spent</span>` : `<span class="bad">root does not match</span>`}</td></tr></table>

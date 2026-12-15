@@ -3,7 +3,7 @@ Description=surge-pqnet signet node
 After=network-online.target
 [Service]
 User=pqnet
-ExecStart=/home/pqnet/rbitcoin/target/release/rbitcoin-node --datadir /home/pqnet/pqnet-pub --network signet --signet-challenge 512103170d73fe2651fb28ca52cb8251c979da3e72cd7afce3993c36474159a8e8ac1451ae --signet-block-time 60 --no-seeds --listen 0.0.0.0:38333 --rpc --rpc-listen 127.0.0.1:38332 --rpc-cookie-file /etc/pqnet/rpc.cookie --electrum-listen 127.0.0.1:50001 --sh-index --esplora-listen 127.0.0.1:3000 --log-level info
+ExecStart=/home/pqnet/rbitcoin/target/release/rbitcoin-node --datadir /home/pqnet/pqnet-v2 --network signet --signet-challenge 512103170d73fe2651fb28ca52cb8251c979da3e72cd7afce3993c36474159a8e8ac1451ae --signet-block-time 60 --no-seeds --listen 0.0.0.0:38333 --rpc --rpc-listen 127.0.0.1:38332 --rpc-cookie-file /etc/pqnet/rpc.cookie --electrum-listen 127.0.0.1:50001 --sh-index --esplora-listen 127.0.0.1:3000 --test-activation-height p2mr@1 --test-activation-height bkcurves@1 --test-activation-height tripwire@1 --log-level info
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -12,6 +12,6 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
-ReadWritePaths=/home/pqnet/pqnet-pub
+ReadWritePaths=/home/pqnet/pqnet-v2
 [Install]
 WantedBy=multi-user.target

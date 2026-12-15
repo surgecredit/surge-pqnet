@@ -2,8 +2,9 @@
 BIP341/342 signature message, P2MR outputs and a JSON-RPC client.
 
 P2MR (BIP 360 draft) spends use the BIP342 common signature message, so one
-sighash function serves both the Schnorr leaves (key_version 0x00) and the
-SHRINCS leaves (key_version 0x03, bip-checkshrincs draft).
+sighash function serves every key type: secp256k1 0x00, bk511 0x02
+(bip-bk-tapscript draft), SHRINCS 0x03 (bip-checkshrincs draft), P-521 0x04
+(surge-pqnet).
 """
 import base64, hashlib, json, struct, urllib.error, urllib.request
 from dataclasses import dataclass, field
@@ -156,7 +157,7 @@ def push_int(n):
     if 1 <= n <= 16: return bytes([0x50 + n])
     b = n.to_bytes((n.bit_length() + 8) // 8, "little")
     return push(b)
-def shrincs_key(pk48): return b"\x00" + pk48            # tapscript key version 0x00
+def shrincs_key(pk48): return pk48                     # bip-checkshrincs: a bare 48-byte key
 
 # ---------- node access through rbitcoin-cli (unix-socket RPC) ----------
 import subprocess

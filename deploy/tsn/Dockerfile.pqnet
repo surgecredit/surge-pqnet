@@ -1,0 +1,13 @@
+# The demo TSN image: the signer image plus pqnet-shrincs, the per-party SHRINCS signer.
+# Build context is the surge-signer checkout (feat/pqnet-v2). The production signer image
+# does not carry this tool.
+#   docker build -f /opt/pqnet-deploy/deploy/tsn/Dockerfile.pqnet --build-arg BASE=pqnet-signer:base-<short> \
+#     -t pqnet-signer:<short> /opt/pqnet-signer
+ARG BASE
+FROM debian:trixie-slim AS shrincs
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make && rm -rf /var/lib/apt/lists/*
+COPY signer/tools/pqnet-shrincs /src
+RUN make -B -C /src && /src/pqnet-shrincs 2>&1 | grep -q usage
+
+FROM ${BASE}
+COPY --from=shrincs /src/pqnet-shrincs /usr/local/bin/pqnet-shrincs

@@ -1,4 +1,4 @@
-// Vault inspector: draws a P2MR vault's script tree from its five leaf scripts,
+// Vault inspector: draws a P2MR vault's script tree from its three leaf scripts,
 // recomputes every hash in the browser and checks the root against the chain.
 // Used by the explorer (reference vault, tx pages) and the playground.
 // Plain JS on purpose: the site is served over HTTP, where crypto.subtle is absent.
@@ -37,32 +37,34 @@ const leafHash = scriptHex => { const s = pqBytes(scriptHex); return pqHex(tagge
 const branchHash = (a, b) => pqHex(taggedHash("TapBranch", a < b ? pqBytes(a + b) : pqBytes(b + a)));
 
 /* ---------- the vault tree ---------- */
-// surge-pqnet pairs leaves left to right and carries an odd one up, so five
-// leaves give ((repay_mpc, repay_pq), (liq_mpc, liq_pq)), exit.
+// Three leaves, paired left to right with the odd one carried up: ((repay, liq), exit).
+// Every leaf needs a SHRINCS signature; repay and liq also need the TSN's classical key.
 const PQ_LEAF = {
-  repay_mpc: {title: "Repay", kind: "mix", who: "{U} + the TSN's Schnorr key", when: "Any time borrower and TSN agree: repay, withdraw, borrow more.",
-    plain: "The normal path, as it can run today. The borrower signs with post-quantum SHRINCS keys and the TSN signs with the Schnorr key cb-mpc already holds. Neither side moves the coins alone."},
-  repay_pq: {title: "Repay, post-quantum", kind: "pq", who: "{U} + TSN SHRINCS keys", when: "Same as Repay, once the TSN signs with SHRINCS.",
-    plain: "The same rule with no elliptic-curve key anywhere. SHRINCS has no threshold scheme, so each signer signs on its own and the script counts them."},
-  liq_mpc: {title: "Liquidate", kind: "sch", who: "the TSN's Schnorr key alone", when: "After the auction on Base settles.",
-    plain: "Today's liquidation leaf, unchanged: one BIP340 signature from the TSN. It is the only part of the vault a quantum computer could attack, and only after this key has been seen on chain."},
-  liq_pq: {title: "Liquidate, post-quantum", kind: "pq", who: "TSN SHRINCS keys", when: "After the auction on Base settles.",
-    plain: "The replacement for the Schnorr liquidation leaf: the same signers, hash-based keys, counted in the script."},
-  exit: {title: "Exit", kind: "pq", who: "{U}", when: "Once the coin is old enough (relative timelock).",
-    plain: "The borrower's way out if the TSN disappears. It sits one level from the root, so it has the shortest proof."},
+  repay: {title: "Repay", who: "the user's SHRINCS key + the TSN's {C} key + 3 of 4 TSN SHRINCS keys", when: "Any time the user and the TSN agree: repay, withdraw, borrow more.",
+    plain: "The normal path. The user signs with a SHRINCS key. The TSN signs twice: once with its threshold {C} key (cb-mpc, the parties sign together) and once per party with each party's own SHRINCS key. Neither side moves the coins alone, and no path takes a classical signature on its own."},
+  liq: {title: "Liquidate", who: "the TSN's {C} key + 3 of 4 TSN SHRINCS keys", when: "After the auction on Base settles.",
+    plain: "The TSN alone, as today, but it needs both halves: its {C} threshold signature and 3 of its 4 parties' SHRINCS signatures. Someone who breaks the {C} key with a quantum computer still cannot sweep the vault: the SHRINCS half stops them."},
+  exit: {title: "Exit", who: "the user's SHRINCS key", when: "Once the coin is old enough (relative timelock).",
+    plain: "The user's way out if the TSN disappears. Post-quantum only. It sits one level from the root, so it has the shortest proof."},
 };
-const PQ_ORDER = ["repay_mpc", "repay_pq", "liq_mpc", "liq_pq", "exit"];
-// {U} in a "who" line is the user's part, read from the leaf script itself.
-const pqWho = (who, nu) => who.replace("{U}", nu === 1 ? "the user's SHRINCS key" : "2 of 3 user SHRINCS keys");
+const PQ_ORDER = ["repay", "liq", "exit"];
+const PQ_CURVE = {64: "bk511", 66: "P-521", 32: "secp256k1"};
+// The TSN's classical key in a leaf: its push length names the curve.
+function pqCurveOf(hex) {
+  const b = pqBytes(hex); let i = 0;
+  while (i < b.length) { const op = b[i++]; if (op >= 1 && op <= 75) { if (PQ_CURVE[op] && b[i + op] === 0xad) return PQ_CURVE[op]; i += op; } }
+  return null;
+}
+const pqWho = (who, curve) => who.replace(/\{C\}/g, curve || "classical");
 
 function buildPQVault(scripts /* {name: hex} */) {
   const L = Object.fromEntries(PQ_ORDER.map(n => [n, leafHash(scripts[n])]));
-  const repay = branchHash(L.repay_mpc, L.repay_pq), liq = branchHash(L.liq_mpc, L.liq_pq), loan = branchHash(repay, liq), root = branchHash(loan, L.exit);
-  const hashes = {...L, repay, liq, loan, root};
-  const parent = {repay_mpc: "repay", repay_pq: "repay", liq_mpc: "liq", liq_pq: "liq", repay: "loan", liq: "loan", loan: "root", exit: "root"};
-  const sib = {repay_mpc: "repay_pq", repay_pq: "repay_mpc", liq_mpc: "liq_pq", liq_pq: "liq_mpc", repay: "liq", liq: "repay", loan: "exit", exit: "loan"};
+  const loan = branchHash(L.repay, L.liq), root = branchHash(loan, L.exit);
+  const hashes = {...L, loan, root};
+  const parent = {repay: "loan", liq: "loan", loan: "root", exit: "root"};
+  const sib = {repay: "liq", liq: "repay", loan: "exit", exit: "loan"};
   const path = n => { const p = []; for (let x = n; x !== "root"; x = parent[x]) p.push(sib[x]); return p; };
-  return {scripts, hashes, path, spk: "5220" + root};
+  return {scripts, hashes, path, parent, spk: "5220" + root, curve: pqCurveOf(scripts.liq)};
 }
 
 // Folds a revealed leaf and its control block up to a root (what the node does).
@@ -73,34 +75,22 @@ function rootFromControlBlock(scriptHex, cbHex) {
 }
 
 /* ---------- scripts, one opcode per line ---------- */
-const PQ_OPS = {0x75:"OP_DROP",0x9c:"OP_NUMEQUAL",0x9d:"OP_NUMEQUALVERIFY",0xac:"OP_CHECKSIG",0xb2:"OP_CHECKSEQUENCEVERIFY",
+const PQ_OPS = {0x75:"OP_DROP",0x9c:"OP_NUMEQUAL",0x9d:"OP_NUMEQUALVERIFY",0xac:"OP_CHECKSIG",0xad:"OP_CHECKSIGVERIFY",0xb2:"OP_CHECKSEQUENCEVERIFY",
   0xd2:"OP_CHECKSHRINCS",0xd3:"OP_CHECKSHRINCSVERIFY",0xd4:"OP_CHECKSHRINCSADD"};
-// How many SHRINCS keys in this leaf are the user's: all of them in exit, none in
-// liq_pq, and in the repay leaves the ones before the first ...VERIFY (one key on
-// its own, or 2 of 3).
-function pqUserKeys(hex, leaf) {
-  if (leaf === "liq_pq" || leaf === "liq_mpc") return 0;
-  const b = pqBytes(hex); let i = 0, n = 0;
-  while (i < b.length) {
-    const op = b[i++];
-    if (op >= 1 && op <= 75) { if (op === 49) n++; i += op; continue; }
-    if (op === 0x4c) { i += 1 + b[i]; continue; }
-    if (op === 0x4d) { i += 2 + (b[i] | b[i + 1] << 8); continue; }
-    if (leaf !== "exit" && (op === 0x9d || op === 0xd3)) return n;
-  }
-  return n;
-}
-function scriptLines(hex, leaf) {
-  const b = pqBytes(hex), lines = []; let i = 0, shr = 0;
-  const nu = pqUserKeys(hex, leaf);
-  const role = k => leaf === "liq_pq" ? `liquidation signer ${k}` : k <= nu ? (nu === 1 ? "user key" : `user key ${k}`) : `repay signer ${k - nu}`;
+// Pushes, decoded: a 48-byte key is SHRINCS; 64 is bk511, 66 is P-521, 32 is secp256k1 when
+// OP_CHECKSIG(VERIFY) follows. The first SHRINCS key in repay and exit is the user's; the
+// four that follow a classical key are the TSN parties'.
+function scriptLines(hex) {
+  const b = pqBytes(hex), lines = []; let i = 0, party = 0, sawTsn = false;
   while (i < b.length) {
     const op = b[i++]; let n = -1;
     if (op >= 1 && op <= 75) n = op; else if (op === 0x4c) n = b[i++]; else if (op === 0x4d) { n = b[i] | b[i + 1] << 8; i += 2; }
     if (n >= 0) {
-      const d = pqHex(b.slice(i, i + n)); i += n;
-      if (n === 49 && d.startsWith("00")) lines.push({op: "OP_PUSHBYTES_49", c: "op-shr", data: d, note: `SHRINCS public key, ${role(++shr)} (version byte 00 + 48 bytes)`});
-      else if (n === 32) lines.push({op: "OP_PUSHBYTES_32", c: "op-sch", data: d, note: "TSN Schnorr key (x-only), held by cb-mpc as shares"});
+      const d = pqHex(b.slice(i, i + n)), next = b[i + n]; i += n;
+      if (n === 48) lines.push({op: "OP_PUSHBYTES_48", c: "op-shr", data: d, role: sawTsn ? `TSN party ${++party}` : "user",
+        note: sawTsn ? `SHRINCS key of TSN party ${party} (48 bytes, held by that party alone)` : "the user's SHRINCS key (48 bytes)"});
+      else if (PQ_CURVE[n] && (next === 0xac || next === 0xad)) { sawTsn = true;
+        lines.push({op: `OP_PUSHBYTES_${n}`, c: "op-sch", data: d, role: `TSN ${PQ_CURVE[n]}`, note: `TSN ${PQ_CURVE[n]} key (${n} bytes), one key held as shares by the cb-mpc parties`}); }
       else { const v = parseInt(d.match(/../g).reverse().join(""), 16); lines.push({op: `OP_PUSHBYTES_${n}`, c: "op-d", data: d, note: `${v.toLocaleString()} blocks`}); }
       continue;
     }
@@ -112,8 +102,9 @@ function scriptLines(hex, leaf) {
       OP_CHECKSHRINCSADD: "verify the next SHRINCS signature and add it to the count",
       OP_CHECKSHRINCSVERIFY: "verify a SHRINCS (hash-based) signature, or the spend fails",
       OP_NUMEQUALVERIFY: `exactly ${k} valid signatures so far, or the spend fails`,
-      OP_NUMEQUAL: `succeed only with exactly ${k} valid signatures`,
-      OP_CHECKSIG: "verify a BIP340 Schnorr signature against that key",
+      OP_NUMEQUAL: `succeed only with exactly ${k} valid SHRINCS signatures`,
+      OP_CHECKSIG: "verify a Schnorr signature; the key's length picks the curve",
+      OP_CHECKSIGVERIFY: "verify the classical Schnorr signature (curve from the key's length), or the spend fails",
       OP_CHECKSEQUENCEVERIFY: "fail unless this coin is at least that many blocks old (BIP 68)",
       OP_DROP: "discard the block count",
     }[name] || null;
@@ -122,13 +113,20 @@ function scriptLines(hex, leaf) {
   }
   return lines;
 }
-// The key each witness item answers: items are in reverse key order (the last one is checked first).
-function witnessRoles(hex, leaf) {
-  const keys = scriptLines(hex, leaf).filter(l => /^OP_PUSHBYTES_(49|32)$/.test(l.op)).map(l => l.op === "OP_PUSHBYTES_32" ? "TSN Schnorr key" : l.note.split(", ")[1].split(" (")[0]);
-  return keys.reverse();
+// The key each witness item answers. The script checks the top item first, and the top
+// item is the last one in the witness, so the roles are the keys in reverse order.
+function witnessRoles(hex) { return scriptLines(hex).filter(l => l.role).map(l => l.role).reverse(); }
+// Which leaf a script is, from what it contains.
+function leafKind(hex) {
+  const ls = scriptLines(hex), shr = ls.filter(l => l.op === "OP_PUSHBYTES_48").length, tsn = ls.find(l => l.c === "op-sch");
+  const csv = ls.some(l => l.op === "OP_CHECKSEQUENCEVERIFY"), curve = tsn ? tsn.role.slice(4) : null;
+  if (csv && shr === 1 && !tsn) return ["exit", "Exit after the timelock", "the user's SHRINCS key"];
+  if (tsn && shr === 5) return ["repay", "Repay", `the user's SHRINCS key + TSN ${curve} key + 3 of 4 TSN SHRINCS keys`];
+  if (tsn && shr === 4) return ["liq", "Liquidate", `TSN ${curve} key + 3 of 4 TSN SHRINCS keys`];
+  return ["", "Script path", `${shr} SHRINCS key${shr === 1 ? "" : "s"}${tsn ? ` + ${curve} key` : ""}`];
 }
-function scriptView(hex, leaf) {
-  return `<div class="sv">` + scriptLines(hex, leaf).map(l => `<div class="sv-l"><span class="${l.c}">${l.op}</span>` +
+function scriptView(hex) {
+  return `<div class="sv">` + scriptLines(hex).map(l => `<div class="sv-l"><span class="${l.c}">${l.op}</span>` +
     (l.data ? ` <span class="sv-d" title="${l.data}">${l.data.length > 24 ? l.data.slice(0, 12) + "…" + l.data.slice(-8) : l.data}</span>` : "") +
     (l.note ? `<span class="sv-n">// ${pqEsc(l.note)}</span>` : "") + `</div>`).join("") + `</div>`;
 }
@@ -138,60 +136,55 @@ const pqShort = h => h.slice(0, 10) + "…" + h.slice(-6);
 /* ---------- the inspector ---------- */
 // opts: {address, onchainSpk, used (leaf the vault was spent through), title}
 function mountInspector(el, vault, opts = {}) {
-  const pos = {root: [320, 36], loan: [215, 120], exit: [540, 120], repay: [110, 210], liq: [330, 210],
-    repay_mpc: [55, 304], repay_pq: [165, 304], liq_mpc: [275, 304], liq_pq: [390, 304]};
-  const tag = {repay_mpc: "Repay", repay_pq: "Repay PQ", liq_mpc: "Liquidate", liq_pq: "Liquidate PQ", exit: "Exit"};
-  const edges = [["root", "loan"], ["root", "exit"], ["loan", "repay"], ["loan", "liq"], ["repay", "repay_mpc"], ["repay", "repay_pq"], ["liq", "liq_mpc"], ["liq", "liq_pq"]];
-  const label = {root: "Address = Merkle root", loan: "Branch", repay: "Repay branch", liq: "Liquidation branch"};
-  const verified = opts.onchainSpk ? opts.onchainSpk === vault.spk : null;
+  const pos = {root: [300, 36], loan: [180, 130], exit: [430, 130], repay: [95, 230], liq: [265, 230]};
+  const label = {root: "Address = Merkle root", loan: "Credit-line branch"};
+  const edges = [["root", "loan"], ["root", "exit"], ["loan", "repay"], ["loan", "liq"]];
+  const verified = opts.onchainSpk ? opts.onchainSpk === vault.spk : null, C = vault.curve;
   let sel = opts.used || "root";
 
   function svg() {
     const leafSel = PQ_LEAF[sel] ? sel : null, path = leafSel ? vault.path(leafSel) : [];
-    const shown = new Set(leafSel ? [leafSel, ...path, "root"] : []);
-    const ancestors = new Set(); if (leafSel) { const up = {repay_mpc: "repay", repay_pq: "repay", liq_mpc: "liq", liq_pq: "liq", repay: "loan", liq: "loan", loan: "root", exit: "root"}; for (let x = leafSel; x !== "root"; x = up[x]) ancestors.add(up[x]); }
-    const e = edges.map(([a, b]) => { const [x1, y1] = pos[a], [x2, y2] = pos[b], my = (y1 + y2) / 2, on = leafSel && (ancestors.has(a) && (ancestors.has(b) || b === leafSel));
+    const ancestors = new Set(); if (leafSel) for (let x = leafSel; x !== "root"; x = vault.parent[x]) ancestors.add(vault.parent[x]);
+    const e = edges.map(([a, b]) => { const [x1, y1] = pos[a], [x2, y2] = pos[b], my = (y1 + y2) / 2, on = leafSel && ancestors.has(a) && (ancestors.has(b) || b === leafSel);
       return `<path d="M${x1},${y1 + 14} C${x1},${my} ${x2},${my} ${x2},${y2 - 14}" fill="none" stroke="${on ? "#fe7b17" : "#d9d3cc"}" stroke-width="${on ? 2.5 : 1.5}"/>`; }).join("");
     const n = Object.keys(pos).map(k => {
-      const [x, y] = pos[k], leaf = PQ_LEAF[k], t = leaf ? tag[k] : label[k], w = Math.max(t.length * 6.6 + 24, 76);
-      const fill = k === "root" ? "#141b34" : leaf ? (leaf.kind === "sch" ? "#1d4ed8" : leaf.kind === "mix" ? "#c2541a" : "#fe7b17") : "#4a5168";
-      const dim = leafSel && !shown.has(k) && !ancestors.has(k), hashOnly = leafSel && path.includes(k);
+      const [x, y] = pos[k], leaf = PQ_LEAF[k], t = leaf ? leaf.title : label[k], w = Math.max(t.length * 6.6 + 24, 76);
+      const fill = k === "root" ? "#141b34" : leaf ? (k === "exit" ? "#fe7b17" : "#c2541a") : "#4a5168";
+      const dim = leafSel && k !== leafSel && !path.includes(k) && !ancestors.has(k), hashOnly = leafSel && path.includes(k);
       const used = opts.used === k ? `<text x="${x}" y="${y - 20}" text-anchor="middle" font-size="10" fill="#15803d" font-weight="600">spent through this leaf</text>` : "";
       return `<g data-k="${k}" style="cursor:pointer;opacity:${dim ? .28 : 1}">${used}
         <rect x="${x - w / 2}" y="${y - 14}" width="${w}" height="28" rx="14" fill="${hashOnly ? "#fff" : fill}" stroke="${sel === k ? "#141b34" : hashOnly ? fill : "none"}" stroke-width="2" ${hashOnly ? `stroke-dasharray="4 3"` : ""}/>
         <text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="${hashOnly ? fill : "#fff"}" style="pointer-events:none">${t}</text>
         ${k === "root" ? "" : `<text x="${x}" y="${y + 28}" text-anchor="middle" font-size="10" fill="#8a8a8a" style="pointer-events:none">${hashOnly ? "hash only" : vault.hashes[k].slice(0, 8) + "…"}</text>`}</g>`;
     }).join("");
-    return `<svg viewBox="0 0 620 340" class="insp-svg">${e}${n}</svg>`;
+    return `<svg viewBox="0 0 560 270" class="insp-svg">${e}${n}</svg>`;
   }
 
   function panel() {
-    const k = sel, leaf = PQ_LEAF[k], nu = k === "exit" || k === "repay_mpc" || k === "repay_pq" ? pqUserKeys(vault.scripts[k], k) : 0;
+    const k = sel, leaf = PQ_LEAF[k];
     if (k === "root") return `<p class="insp-cat">Output</p><h3>The address is the Merkle root</h3>
-      <p>A P2MR output is <code>OP_2 &lt;32-byte root&gt;</code> and nothing else. There is no internal key and no tweak, so there is no key path and no curve point on chain for a quantum computer to work on. The only way to spend is to reveal one leaf and prove it is under this root.</p>
+      <p>A P2MR output is <code>OP_2 &lt;32-byte root&gt;</code> and nothing else. There is no internal key and no tweak, so there is no key path and no curve point on chain while the coins sit there. The only way to spend is to reveal one leaf and prove it is under this root.</p>
       <table class="kv">${opts.address ? `<tr><td>Address</td><td class="mono"><a href="/mempool/signet/address/${pqEsc(opts.address)}">${pqEsc(opts.address)}</a></td></tr>` : ""}
       <tr><td>scriptPubKey</td><td class="mono">${vault.spk}</td></tr>
-      <tr><td>Rebuilt here</td><td>${verified === null ? "from the five scripts below" : verified ? `<span class="ok">Verified.</span> Your browser hashed these ${PQ_ORDER.length} scripts into one root, and it equals the vault address on chain. So these ${PQ_ORDER.length} scripts are the only ways to spend this vault.` : `<span class="bad">does not match the chain</span>`}</td></tr></table>`;
-    if (!leaf) {
-      const kids = {loan: ["repay", "liq"], repay: ["repay_mpc", "repay_pq"], liq: ["liq_mpc", "liq_pq"]}[k];
-      return `<p class="insp-cat">Branch</p><h3>${label[k]}</h3><p>An inner node: the hash of its two children, smaller first (TapBranch). A spend through either side shows this node only as a hash.</p>
-        <table class="kv"><tr><td>Hash</td><td class="mono">${vault.hashes[k]}</td></tr>${kids.map(c => `<tr><td>${PQ_LEAF[c] ? PQ_LEAF[c].title : label[c]}</td><td class="mono">${vault.hashes[c]}</td></tr>`).join("")}</table>`;
-    }
+      ${C ? `<tr><td>Classical curve</td><td>${C}, for the TSN's threshold key</td></tr>` : ""}
+      <tr><td>Rebuilt here</td><td>${verified === null ? "from the three scripts below" : verified ? `<span class="ok">Verified.</span> Your browser hashed these ${PQ_ORDER.length} scripts into one root, and it equals the vault address on chain. So these ${PQ_ORDER.length} scripts are the only ways to spend this vault.` : `<span class="bad">does not match the chain</span>`}</td></tr></table>`;
+    if (!leaf) return `<p class="insp-cat">Branch</p><h3>${label[k]}</h3><p>An inner node: the hash of its two children, smaller first (TapBranch). A spend through either side shows this node only as a hash.</p>
+        <table class="kv"><tr><td>Hash</td><td class="mono">${vault.hashes[k]}</td></tr>${["repay", "liq"].map(c => `<tr><td>${PQ_LEAF[c].title}</td><td class="mono">${vault.hashes[c]}</td></tr>`).join("")}</table>`;
     const p = vault.path(k), cb = "c1" + p.map(s => vault.hashes[s]).join(""), bytes = vault.scripts[k].length / 2;
-    return `<p class="insp-cat">Leaf · depth ${p.length}</p><h3>${leaf.title}</h3><p>${leaf.plain}</p>
-      <table class="kv"><tr><td>Who signs</td><td>${pqWho(leaf.who, nu)}</td></tr><tr><td>When</td><td>${leaf.when}</td></tr>
+    return `<p class="insp-cat">Leaf · depth ${p.length}</p><h3>${leaf.title}</h3><p>${pqWho(leaf.plain, C)}</p>
+      <table class="kv"><tr><td>Who signs</td><td>${pqWho(leaf.who, C)}</td></tr><tr><td>When</td><td>${leaf.when}</td></tr>
       <tr><td>Leaf hash</td><td class="mono">${vault.hashes[k]}</td></tr>
       <tr><td>Spend reveals</td><td>this ${bytes.toLocaleString()}-byte script + a ${1 + 32 * p.length}-byte control block: <span class="mono">c1</span> then the hashes of ${p.map(s => `<span title="${vault.hashes[s]}">${s in PQ_LEAF ? PQ_LEAF[s].title : label[s]}</span>`).join(", ")}</td></tr></table>
-      <details style="margin-top:4px"><summary class="muted" style="cursor:pointer">Control block hex</summary><p class="mono" style="font-size:12px">${cb}</p></details>`;
+      <details style="margin-top:4px"><summary class="muted" style="cursor:pointer">Control block hex</summary><p class="mono" style="font-size:12px;word-break:break-all">${cb}</p></details>`;
   }
 
   el.innerHTML = `<div class="insp">
-    <div class="insp-top"><div><h2 style="margin:0">${pqEsc(opts.title || "Inside the vault")}</h2><p class="muted" style="margin:4px 0 0;font-size:14px">Click any node. Pick a leaf to see exactly what a spend through it puts on chain.</p></div>
-      <div class="row" style="gap:10px;font-size:12px"><span><i class="kdot" style="background:#fe7b17"></i>SHRINCS</span><span><i class="kdot" style="background:#1d4ed8"></i>Schnorr (cb-mpc)</span><span><i class="kdot" style="background:#c2541a"></i>both</span></div></div>
+    <div class="insp-top"><div><h2 style="margin:0">${pqEsc(opts.title || "Inside the vault")}</h2><p class="muted" style="margin:4px 0 0;font-size:14px">Tap any node. Pick a leaf to see exactly what a spend through it puts on chain.</p></div>
+      <div class="row" style="gap:10px;font-size:12px"><span><i class="kdot" style="background:#fe7b17"></i>SHRINCS only</span><span><i class="kdot" style="background:#c2541a"></i>SHRINCS + classical</span></div></div>
     <div class="insp-body"><div class="insp-tree"></div><div class="insp-panel"></div></div><div class="insp-script"></div>
     <details class="insp-cmp"><summary>How this differs from the Taproot vault on mainnet</summary>${compareHtml()}</details></div>`;
   const draw = () => { el.querySelector(".insp-tree").innerHTML = svg(); el.querySelector(".insp-panel").innerHTML = panel();
-    el.querySelector(".insp-script").innerHTML = PQ_LEAF[sel] ? `<p class="insp-cat" style="margin:14px 0 6px">Leaf script, ${(vault.scripts[sel].length / 2).toLocaleString()} bytes, one opcode per line</p>${scriptView(vault.scripts[sel], sel)}` : "";
+    el.querySelector(".insp-script").innerHTML = PQ_LEAF[sel] ? `<p class="insp-cat" style="margin:14px 0 6px">Leaf script, ${(vault.scripts[sel].length / 2).toLocaleString()} bytes, one opcode per line</p>${scriptView(vault.scripts[sel])}` : "";
     el.querySelectorAll("g[data-k]").forEach(g => g.onclick = () => { sel = g.dataset.k; draw(); }); };
   draw();
 }
@@ -204,17 +197,17 @@ function compareHtml() {
     <rect x="180" y="66" width="100" height="26" rx="13" fill="#4a5168"/><text x="230" y="83" text-anchor="middle" fill="#fff" font-size="11">Merkle root</text>
     <text x="230" y="112" text-anchor="middle" font-size="10" fill="#8a8a8a">repay · liquidate · exit</text>
     <text x="150" y="140" text-anchor="middle" font-size="10" fill="#b42318">Q is a curve point, visible on chain</text></svg>
-    <p>Q = NUMS + t·G. Nobody knows NUMS's private key, so the key path is closed today. A quantum computer that can take discrete logs would not need it: it computes Q's private key directly and spends by key path, skipping every script rule.</p></div>
+    <p>Q = NUMS + t·G. Nobody knows NUMS's private key, so the key path is closed today. A quantum computer that can take discrete logs would not need it: it computes Q's private key directly and spends by key path, skipping every script rule. The liquidation leaf is one secp256k1 key alone, so breaking that key would be enough too.</p></div>
     <div><h4>P2MR vault (this chain)</h4>
     <svg viewBox="0 0 300 150" class="cmp-svg"><rect x="80" y="6" width="140" height="26" rx="13" fill="#141b34"/><text x="150" y="23" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">Merkle root = address</text>
     <path d="M150 32 L150 66" stroke="#d9d3cc" stroke-width="1.5"/>
-    <rect x="40" y="66" width="220" height="26" rx="13" fill="#fe7b17"/><text x="150" y="83" text-anchor="middle" fill="#fff" font-size="11">5 leaves, SHRINCS + Schnorr</text>
+    <rect x="30" y="66" width="240" height="26" rx="13" fill="#fe7b17"/><text x="150" y="83" text-anchor="middle" fill="#fff" font-size="11">3 leaves, SHRINCS on every one</text>
     <text x="150" y="140" text-anchor="middle" font-size="10" fill="#15803d">only hashes on chain, no key path</text></svg>
-    <p>No output key to attack. Funds move only by revealing a leaf. The SHRINCS leaves stay safe against a quantum computer. The two Schnorr leaves are kept so the TSN can sign with cb-mpc as it does now, and can be dropped once it signs with SHRINCS.</p></div></div>
+    <p>No output key to attack, and every leaf needs a SHRINCS signature. The TSN's classical key (bk511 or P-521) is required next to its SHRINCS keys, never instead of them, so breaking it gains nothing alone.</p></div></div>
     <table class="kv" style="margin-top:6px"><tr><td></td><td><b>P2TR today</b></td><td><b>P2MR here</b></td></tr>
     <tr><td>Witness version</td><td>v1, <span class="mono">bc1p</span></td><td>v2, <span class="mono">tb1z</span> (<span class="mono">bc1z</span> on mainnet)</td></tr>
     <tr><td>Key path</td><td>exists, closed by NUMS</td><td>does not exist</td></tr>
     <tr><td>Control block</td><td>33 + 32·depth bytes (carries the internal key)</td><td>1 + 32·depth bytes</td></tr>
     <tr><td>Leaf version, hashing</td><td colspan="2">same: 0xc0, TapLeaf and TapBranch tagged hashes, BIP 342 script rules</td></tr>
-    <tr><td>Signature opcodes</td><td>OP_CHECKSIG, OP_CHECKSIGADD (Schnorr)</td><td>those, plus OP_CHECKSHRINCS / ADD / VERIFY (draft)</td></tr></table>`;
+    <tr><td>Signature opcodes</td><td>OP_CHECKSIG, OP_CHECKSIGADD (secp256k1)</td><td>those, with bk511 and P-521 keys picked by length (draft), plus OP_CHECKSHRINCS / ADD / VERIFY (draft)</td></tr></table>`;
 }

@@ -110,3 +110,36 @@ table.ref td { vertical-align: middle }
 .proofcard table { font: 13.5px/1.5 var(--mono) } .proofcard td { border-color: rgba(255,255,255,.1); vertical-align: top; padding: 9px 10px }
 .proofcard td:first-child { color: rgba(255,255,255,.6); white-space: nowrap; width: 1% }
 .pc-t { font-weight: 600; color: var(--orange) } .pc-h { color: #9db4ff; word-break: break-all }
+
+/* phones and small tablets */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch }
+img, svg { max-width: 100% }
+@media (max-width: 640px) {
+  body { font-size: 15px }
+  .top-in { padding: 10px 14px; gap: 8px 10px }
+  .tag { display: none }
+  .live { margin-left: auto }
+  .nav { order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -14px; padding: 0 14px; scrollbar-width: none }
+  .nav::-webkit-scrollbar { display: none }
+  .nav a { white-space: nowrap; padding: 6px 10px; font-size: 13.5px }
+  .search { order: 4 }
+  main { padding: 14px 10px 40px }
+  .card { padding: 16px 14px; border-radius: 16px; margin-bottom: 12px }
+  .hero { padding: 22px 16px 18px }
+  h1 { font-size: 24px }
+  .btn { padding: 10px 14px }
+  .row > .btn { flex: 1 1 auto; justify-content: center }
+  .input { min-width: 0; width: 100% }
+  .grid { grid-template-columns: 1fr }
+  th, td { padding: 8px 6px }
+  .kv td:first-child { width: 34%; white-space: normal }
+  .kv, .kv tbody, .kv tr { display: block } .kv tr { border-bottom: 1px solid var(--line); padding: 6px 0 }
+  .kv td { display: block; border: 0; padding: 2px 0; width: auto !important }
+  .kv td:first-child { font-size: 12px; text-transform: uppercase; letter-spacing: .04em }
+  table:not(.kv) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch }
+  .proofcard table { display: table; font-size: 12px } .proofcard td:first-child { white-space: normal; width: 30% }
+  .stat + .stat::before { margin: 0 8px }
+  .sv { font-size: 11.5px }
+  .sv-n { display: block; margin: 0 0 4px 12px; white-space: normal }
+  .stats { gap: 6px 0 }
+}

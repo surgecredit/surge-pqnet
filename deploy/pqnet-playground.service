@@ -4,9 +4,10 @@ After=pqnet-faucet.service
 [Service]
 User=pqnet
 WorkingDirectory=/home/pqnet/surge-pqnet
-Environment=PG_DIR=/home/pqnet/playground ESPLORA=http://127.0.0.1:3000 FAUCET=http://127.0.0.1:8090 RB_CLI=/home/pqnet/rbitcoin/target/release/rbitcoin-cli RB_DATADIR=/home/pqnet/pqnet-pub PORT=8091
-# TSN_URL, TSN_KEYID, TSN_PUBKEY of the demo cb-mpc cluster, written after its key generation (deploy/tsn/README.md)
-EnvironmentFile=-/etc/pqnet/tsn.env
+Environment=PG_DIR=/home/pqnet/playground ESPLORA=http://127.0.0.1:3000 FAUCET=http://127.0.0.1:8090 RB_CLI=/home/pqnet/rbitcoin/target/release/rbitcoin-cli RB_DATADIR=/home/pqnet/pqnet-v2 PORT=8091
+# The demo cb-mpc cluster's keys and ports, written after its key generation (deploy/tsn/README.md).
+# Without the file new vaults use local stand-in keys.
+Environment=TSN_CONFIG=/etc/pqnet/tsn.json
 ExecStart=/usr/bin/python3 -I pq/playground.py
 Restart=always
 RestartSec=10
@@ -17,6 +18,6 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
-ReadWritePaths=/home/pqnet/playground -/home/pqnet/pqnet-pub/rpc.sock
+ReadWritePaths=/home/pqnet/playground -/home/pqnet/pqnet-v2/rpc.sock
 [Install]
 WantedBy=multi-user.target

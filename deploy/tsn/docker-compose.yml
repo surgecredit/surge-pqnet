@@ -1,5 +1,5 @@
 # surge-pqnet demo TSN: four cb-mpc signer parties, 3-of-4, on one box.
-# Image built from surge-signer feat/pqnet-p2mr-spend (see README). Separate key
+# Image built from surge-signer feat/pqnet-v2 plus deploy/tsn/Dockerfile.pqnet (see README). Separate key
 # generation; shares nothing with the testnet or mainnet clusters.
 services:
   party0:
@@ -29,6 +29,7 @@ services:
     container_name: pqnet-tsn1
     hostname: party1
     networks: {tsn: {ipv4_address: 172.20.0.11}}
+    ports: ["127.0.0.1:18081:8080"]   # this party's SHRINCS signing endpoint, box only
     volumes:
       - ./config/party1.json:/app/config.json:ro
       - ./trust:/app/trust:ro
@@ -50,6 +51,7 @@ services:
     container_name: pqnet-tsn2
     hostname: party2
     networks: {tsn: {ipv4_address: 172.20.0.12}}
+    ports: ["127.0.0.1:18082:8080"]   # this party's SHRINCS signing endpoint, box only
     volumes:
       - ./config/party2.json:/app/config.json:ro
       - ./trust:/app/trust:ro
@@ -71,6 +73,7 @@ services:
     container_name: pqnet-tsn3
     hostname: party3
     networks: {tsn: {ipv4_address: 172.20.0.13}}
+    ports: ["127.0.0.1:18083:8080"]   # this party's SHRINCS signing endpoint, box only
     volumes:
       - ./config/party3.json:/app/config.json:ro
       - ./trust:/app/trust:ro

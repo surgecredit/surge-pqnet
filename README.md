@@ -1,94 +1,87 @@
 # surge-pqnet
 
-A Surge-shaped Bitcoin vault as a P2MR output (BIP 360 draft) with SHRINCS
-post-quantum signatures (bip-checkshrincs draft), spent through every leaf on
-a public custom signet.
+A post-quantum version of the Surge credit-line vault: one P2MR output (BIP 360 draft)
+per credit line, where every way out needs a SHRINCS post-quantum signature
+(bip-checkshrincs draft), running on a public custom signet with a live signer cluster.
 
-Experiment only. P2MR and OP_CHECKSHRINCS are drafts and exist on no public
-network. The node is a fork of rbitcoin (`punithbm/rbitcoin`, branch
-`surge/pqnet-signet`) that runs the drafts on a custom signet.
+Experiment only. P2MR, OP_CHECKSHRINCS, the bk curves (bip-bk-tapscript) and Tripwire are
+drafts and active on no public Bitcoin network. P-521 in tapscript is our own encoding.
+The node is a fork of rbitcoin (`punithbm/rbitcoin`, branch `surge/pqnet-v2`, on top of
+rbitcoin's open Tripwire and bk-curve work).
 
 ## Try it
 
+- Our approach, in plain words: http://3.7.91.89/quantum.html
 - Vault playground: http://3.7.91.89/vault.html (open a vault, try to cheat, close it)
 - Explorer with the vault inspector and spend proofs: http://3.7.91.89/
 - Mempool-style explorer: http://3.7.91.89/mempool/signet/ ([rbitcoin.space](https://github.com/smolcars/rbitcoin-space)
   with P2MR labels and tags, `punithbm/rbitcoin-space` branch `surge/pqnet-p2mr`)
 - Test coins: http://3.7.91.89/#/faucet
 
-What runs live: the node and a block-signing miner; a 4-party cb-mpc signer cluster (the
-production signer code, a fresh demo key) that re-checks each vault on chain before it
-co-signs the Schnorr leaves; Surge's loan contracts on Base Sepolia, administered by that
-cluster (`deploy/base-sepolia`). The SHRINCS keys of the post-quantum leaves are held by the
-playground, not by the signer parties.
+What runs live: the node and a block-signing miner, and a 4-party cb-mpc signer cluster
+running Surge's signer code (surgecredit/surge-signer `feat/pqnet-v2`) with fresh demo keys.
+Each party re-checks a vault spend against the chain before it signs, both for the shared
+threshold signature and for its own SHRINCS signature. Surge's credit contracts on Base
+Sepolia are administered by that cluster (`deploy/base-sepolia`).
 
-Not related to SHRINCSnet. That network runs the Bitcoin Core proposal's encoding (leaf
-version 0xc2, SHRINCS keys through OP_CHECKSIG); this one runs rbitcoin's draft opcodes
-(leaf version 0xc0, OP_CHECKSHRINCS at 0xd2 to 0xd4). Same idea, different bytes.
+## The rule
+
+Every way out of a vault needs a post-quantum signature. A classical signature may be
+required alongside it and never replaces it. A threshold key is still one public key, it
+is revealed by its first spend, and it covers many vaults, so a path that a classical key
+can open alone is a path a quantum attacker can open.
 
 ## The vault
 
-The demo vault has a user side (one key, or 2-of-3 in the reference run) and
-separate TSN keys for repay and liquidation. P2MR has no key path, so there is
-no internal key and no NUMS point.
-
 | Leaf | Script | Signed by |
 |---|---|---|
-| repay_mpc | 2-of-3 user SHRINCS, then TSN repay Schnorr key | two users + TSN quorum |
-| repay_pq | 2-of-3 user SHRINCS, then 3-of-4 repay-party SHRINCS | two users + three parties |
-| liq_mpc | TSN liquidation Schnorr key | TSN quorum |
-| liq_pq | 3-of-4 liquidation-party SHRINCS | three parties |
-| exit | CSV timelock, then 2-of-3 user SHRINCS | two users |
+| repay | user SHRINCS `CHECKSHRINCSVERIFY`, TSN curve key `CHECKSIGVERIFY`, 3-of-4 party SHRINCS | user + TSN (both halves) |
+| liq | TSN curve key `CHECKSIGVERIFY`, 3-of-4 party SHRINCS | TSN (both halves) |
+| exit | CSV timelock, user SHRINCS | user |
 
-The Schnorr keys stand in for the cb-mpc Lin24 quorum keys: both sign the
-same BIP342 message, so the on-chain result is identical.
+Tree `((repay, liq), exit)`. P2MR has no key path, so there is no internal key and no
+NUMS point. The TSN curve key is one threshold key, generated and used by cb-mpc, on the
+curve the vault picks:
 
-The playground (`pq/playground.py`) makes vaults with one user SHRINCS key, as
-Surge vaults are today: `<key> CHECKSHRINCSVERIFY` in the repay leaves and
-`<key> CHECKSHRINCS` after the timelock in exit. Its Schnorr leaves use the demo
-TSN's cb-mpc key and are signed by that cluster (`deploy/tsn`). Playground vaults
-made before 11 Dec 2026 and the reference run below keep 2-of-3.
+| Curve | Key | Signature | In OP_CHECKSIG | Source |
+|---|---|---|---|---|
+| bk511 (default) | 64 B | 128 B | key_version 2, by key length | bip-bk-curves, bip-bk-schnorr, bip-bk-tapscript drafts |
+| P-521 | 66 B | 132 B | key_version 4, by key length | ours: BIP340 carried to P-521 with SHA-512 |
 
-`pq/demo.py` funds one vault per leaf, spends it, and checks that a
-2-of-4 liquidation, a 1-of-3 user repay and an early exit are refused. Vendored references are
-pinned in `vendor/*/PINNED`.
+The four party SHRINCS keys are one per signer party; each party holds its own and signs
+stateless (5,777 B), because a key on a server that can be restored from a backup has no
+safe counter. cb-mpc signs both curves as Lin24 threshold Schnorr (surgecredit/cb-mpc
+`surge/schnorr-bk511`); its bk511 signatures pass the BIP's test vectors and the node's
+verifier. The user's SHRINCS key signs stateful (548 B and up) by default.
 
-## P-521 Schnorr leaves (regtest so far)
+Measured on regtest with this code (stateful user signature, stateless TSN):
 
-The Schnorr leaves above are BIP-340 on secp256k1 today. This demo is moving
-them to Schnorr on the larger P-521 curve, paired with SHRINCS, as the Core
-P2MR proposal does. P-521 is still elliptic-curve cryptography: more margin
-than secp256k1, not post-quantum on its own; SHRINCS is the post-quantum half.
+| Spend | bk511 | P-521 |
+|---|---|---|
+| repay | 4,697 vB | 4,699 vB |
+| liq | 4,547 vB | 4,548 vB |
+| exit | 259 vB | 259 vB |
 
-rbitcoin branch `surge/pqnet-signet` adds `OP_CHECKSIGP521`,
-`OP_CHECKSIGP521VERIFY` and `OP_CHECKSIGP521ADD` (`0xd5` to `0xd7`): from height 1
-on regtest and from height 10,000 on this signet, so blocks already on the chain
-keep validating as they did. The proposal has not fixed an encoding, so this one is ours:
-BIP-340 carried over to P-521 with SHA-512, 66-byte x-only keys, 132-byte
-signatures, `key_version` 4 in the BIP342 message.
+For comparison, today's secp256k1-only liquidation leaf is about 145 vB.
 
-| Leaf | Script |
-|---|---|
-| repay_p521 | user SHRINCS, then TSN P-521 key |
-| liq_p521 | TSN P-521 key |
-| ecc_hybrid | TSN P-521 key, then TSN secp256k1 key |
-
-`pq/p521.py` signs and verifies; `pq/demo_p521.py` spends each leaf on a local
-regtest node and checks that a wrong-version message, a flipped bit, a short
-signature, another key, a secp256k1 signature and a missing half are refused.
-cb-mpc signs the same encoding from a 3-of-4 threshold key (variant
-`P521Schnorr`, surgecredit/cb-mpc `surge/schnorr-p521`); the node checks those
-signatures as fixed test vectors. The live signet and its signer cluster do not
-run any of this yet.
+`pq/vault.py` builds the leaves (the signer rebuilds the same bytes, tested against
+fixed vectors). `pq/demo.py` spends every leaf on both curves and checks that the node
+refuses: the TSN's classical signature alone, the SHRINCS signatures without the
+classical one, 2 of 4 party signatures, a repay without the user, and an exit before the
+timelock.
 
 ```bash
-RB_CLI=.../rbitcoin-cli RB_DATADIR=<regtest datadir> python3 -I pq/demo_p521.py /tmp/p521
+RB_CLI=.../rbitcoin-cli RB_DATADIR=<regtest datadir> RB_NETWORK=regtest python3 -I pq/demo.py /tmp/pq
 ```
+
+The node runs regtest with `--test-activation-height p2mr@1 --test-activation-height bkcurves@1
+--test-activation-height tripwire@1`. Vendored references are pinned in `vendor/*/PINNED`.
 
 ## The chain
 
 Custom signet, 1 minute blocks, every block signed by one ECDSA key (`pq/miner.py`).
-P2MR and OP_CHECKSHRINCS are active from height 1.
+P2MR, SHRINCS, the bk curves and P-521 keys, and Tripwire are active from height 1. Started
+fresh on 2026-12-15 for this vault; the earlier chain used an older SHRINCS key format.
 
 Challenge (BIP325, 1-of-1 bare multisig):
 
@@ -99,11 +92,12 @@ Challenge (BIP325, 1-of-1 bare multisig):
 Run your own node and check every block and spend yourself:
 
 ```bash
-git clone -b surge/pqnet-signet https://github.com/punithbm/rbitcoin && cd rbitcoin
+git clone -b surge/pqnet-v2 https://github.com/punithbm/rbitcoin && cd rbitcoin
 cargo build --release -p rbitcoin-node -p rbitcoin-cli
 ./target/release/rbitcoin-node --datadir ./pqnet --network signet \
   --signet-challenge 512103170d73fe2651fb28ca52cb8251c979da3e72cd7afce3993c36474159a8e8ac1451ae \
-  --signet-block-time 60 --no-seeds --connect 3.7.91.89:38333 --rpc
+  --signet-block-time 60 --no-seeds --connect 3.7.91.89:38333 --rpc \
+  --test-activation-height p2mr@1 --test-activation-height bkcurves@1 --test-activation-height tripwire@1
 ```
 
 `web/index.html` is the explorer: a static page over the node's Esplora API.

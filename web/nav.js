@@ -3,6 +3,7 @@ const SITE = {
   name: "surge-pqnet",
   tag: "post-quantum testnet",
   links: [
+    ["/quantum.html", "Our approach"],
     ["/", "Explorer"],
     ["/vault.html", "Vault playground"],
     ["/#/faucet", "Faucet"],
