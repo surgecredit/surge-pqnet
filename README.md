@@ -1,11 +1,11 @@
-# surge-pqnet
+# Surge Quantum Vault
 
-A post-quantum version of the Surge credit-line vault: one P2MR output (BIP 360 draft)
+Live at https://quantum.surge.dev. A post-quantum version of the Surge credit-line vault: one P2MR output (BIP 360 draft)
 per credit line, where every way out needs a SHRINCS post-quantum signature
 (bip-checkshrincs draft), running on a public custom signet with a live signer cluster.
 
 Experiment only. P2MR, OP_CHECKSHRINCS, the bk curves (bip-bk-tapscript) and Tripwire are
-drafts and active on no public Bitcoin network. P-521 in tapscript is our own encoding.
+drafts, not active on Bitcoin mainnet or the shared test networks, only on test chains like this one. P-521 in tapscript is our own encoding.
 The node is a fork of rbitcoin (`surgecredit/rbitcoin`, branch `surge/pqnet-v2`, on top of
 rbitcoin's open Tripwire and bk-curve work).
 
