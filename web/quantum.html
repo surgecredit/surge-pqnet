@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Post-quantum Surge vaults: our approach</title>
+<title>How it works · Surge Quantum Vault</title>
 <meta name="description" content="How Surge plans a post-quantum version of its Bitcoin vaults: SHRINCS, P-521 Schnorr, and why every way out of a vault needs a post-quantum signature.">
 <link rel="stylesheet" href="/style.css">
 <style>
@@ -21,6 +21,20 @@
   details.faq:first-of-type { border-top: 0 }
   details.faq summary { cursor: pointer; font-weight: 600 }
   details.faq p { color: var(--ink-muted); margin: 8px 0 0; max-width: 760px }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0 4px; align-items: stretch }
+  .flow .st { position: relative; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 14px; background: #fff }
+  .flow .st b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 2px }
+  .flow .st:not(:last-child)::after { content: "→"; position: absolute; right: -10px; top: 50%; transform: translate(50%, -50%); color: var(--muted); font-weight: 600 }
+  .flow .end.bad { background: var(--bad-bg); border-color: #f3c7c2; color: var(--bad) }
+  .flow .end.ok { background: var(--ok-bg); border-color: #bfe3cc; color: var(--ok) }
+  .flowlab { font-weight: 600; margin: 16px 0 0 }
+  @media (max-width: 640px) {
+    .flow { grid-template-columns: 1fr; gap: 14px }
+    .flow .st:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -14px; transform: translate(50%, 0) }
+  }
+  .seq { width: 100%; height: auto; display: block; font-family: var(--sans) }
+  .seqlist { display: none }
+  @media (max-width: 640px) { .seqwrap { display: none } .seqlist { display: grid } }
 </style>
 </head>
 <body>
@@ -31,7 +45,7 @@
     <p>Every Surge credit line locks BTC in its own Bitcoin vault. This page explains how a post-quantum version of that vault
     would work, which signature types it uses, and the rule we hold it to. The vaults on this site run on our own test chain.
     Nothing about live Surge vaults changes, and nothing here is a launch date.</p>
-    <div class="row"><a class="btn primary" href="/vault.html">Try the vault playground</a><a class="btn" href="/">Open the explorer</a></div>
+    <div class="row"><a class="btn primary" href="/vault.html">Try the vault playground</a><a class="btn" href="/">Home</a></div>
   </section>
 
   <section class="card prose">
@@ -57,7 +71,7 @@
     to sign. It is tempting to conclude that a quantum attacker would also have to break several parties, or that a vault leaf
     signed only by that key is safe because the key is hidden. Neither holds.</p>
     <ul>
-      <li><b>A threshold key is still one public key.</b> The parties sign for one secp256k1 point. A quantum attack works on that
+      <li><b>A threshold key is still one public key.</b> The parties sign for one curve point (secp256k1 today). A quantum attack works on that
       point and recovers the whole private key at once. How many shares exist, and where they live, does not matter.</li>
       <li><b>The key does not stay hidden.</b> A P2MR vault keeps its scripts off chain until a spend, but the signer key appears
       in the first spend that uses it, in any vault. Signer keys are long-lived and cover many vaults, so one revealed key is a
@@ -69,6 +83,27 @@
     </ul>
     <p>So a liquidation path signed only by the signer network's Schnorr key would let anyone who breaks that one key take every
     vault that has it. In the post-quantum vault, that path also needs the signers' post-quantum signatures.</p>
+  </section>
+
+  <section class="card">
+    <h2>The attack this rule stops</h2>
+    <p class="muted">Same attacker, same quantum computer, two vault designs.</p>
+    <p class="flowlab">A vault with a classical-only path</p>
+    <div class="flow">
+      <div class="st"><b>1</b>The signer key shows up in one spend, from any vault</div>
+      <div class="st"><b>2</b>A quantum computer works out the private key from it</div>
+      <div class="st"><b>3</b>The attacker signs the classical-only path</div>
+      <div class="st end bad"><b>4</b>Every vault that uses that key can be emptied</div>
+    </div>
+    <p class="flowlab">The post-quantum vault</p>
+    <div class="flow">
+      <div class="st"><b>1</b>The signer key shows up in one spend, from any vault</div>
+      <div class="st"><b>2</b>A quantum computer works out the private key from it</div>
+      <div class="st"><b>3</b>The attacker can make the classical signature, and nothing more</div>
+      <div class="st end ok"><b>4</b>The node refuses: 3 of 4 SHRINCS signatures are missing</div>
+    </div>
+    <p class="muted" style="margin-top:12px">You can try step 3 yourself: the playground's "Liquidate with the classical key only" cheat sends exactly
+    that transaction, and the node rejects it.</p>
   </section>
 
   <section class="card">
@@ -85,6 +120,49 @@
     the script counts the signatures. The threshold key is one key that cb-mpc splits across the same four parties.
     Why keep a classical signature at all: SHRINCS is new. If a flaw is ever found in it,
     the classical signature still has to be forged too. An attacker needs to break both, which is the point of a hybrid.</p>
+  </section>
+
+  <section class="card">
+    <h2>How a liquidation gets signed</h2>
+    <p class="muted">Each signer party checks the vault on chain itself before it adds anything. On this site the playground plays
+    the relayer's part.</p>
+    <div class="seqwrap"><svg class="seq" viewBox="0 0 640 430" role="img" aria-label="Sequence: the relayer asks the signer network; each party checks the vault on chain, 3 of 4 make one threshold signature and 3 sign SHRINCS with their own keys; the relayer broadcasts; the node checks both halves.">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#141b34"/></marker></defs>
+      <g font-size="13" font-weight="600" text-anchor="middle" fill="#fff">
+        <rect x="20" y="8" width="150" height="34" rx="17" fill="#4a5168"/><text x="95" y="30">Surge relayer</text>
+        <rect x="240" y="8" width="170" height="34" rx="17" fill="#c2541a"/><text x="325" y="30">Signer parties (4)</text>
+        <rect x="480" y="8" width="140" height="34" rx="17" fill="#141b34"/><text x="550" y="30">Bitcoin node</text>
+      </g>
+      <g stroke="#cfcac4" stroke-dasharray="4 4"><line x1="95" y1="42" x2="95" y2="420"/><line x1="325" y1="42" x2="325" y2="420"/><line x1="550" y1="42" x2="550" y2="420"/></g>
+      <g font-size="12.5" fill="#141b34">
+        <line x1="95" y1="75" x2="320" y2="75" stroke="#141b34" marker-end="url(#ar)"/>
+        <text x="105" y="68">sign this liquidation of vault V</text>
+        <rect x="236" y="92" width="178" height="58" rx="8" fill="#fff7f1" stroke="#fe7b17"/>
+        <text x="325" y="112" text-anchor="middle">each party:</text><text x="325" y="128" text-anchor="middle">rebuild vault V,</text><text x="325" y="143" text-anchor="middle">check it on chain</text>
+        <line x1="414" y1="121" x2="545" y2="121" stroke="#141b34" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+        <text x="424" y="114" font-size="11.5" fill="#656565">read the coins</text>
+        <rect x="236" y="165" width="178" height="44" rx="8" fill="#fff" stroke="#4a5168"/>
+        <text x="325" y="183" text-anchor="middle">3 of 4 together: one</text><text x="325" y="199" text-anchor="middle">bk511 or P-521 signature</text>
+        <rect x="236" y="222" width="178" height="44" rx="8" fill="#fff" stroke="#fe7b17"/>
+        <text x="325" y="240" text-anchor="middle">3 parties, each alone:</text><text x="325" y="256" text-anchor="middle">a SHRINCS signature</text>
+        <line x1="320" y1="290" x2="100" y2="290" stroke="#141b34" marker-end="url(#ar)"/>
+        <text x="110" y="283">4 signatures</text>
+        <line x1="95" y1="325" x2="545" y2="325" stroke="#141b34" marker-end="url(#ar)"/>
+        <text x="105" y="318">broadcast the transaction</text>
+        <rect x="470" y="340" width="160" height="58" rx="8" fill="#e9f7ee" stroke="#15803d"/>
+        <text x="550" y="360" text-anchor="middle">checks the classical</text><text x="550" y="376" text-anchor="middle">signature AND 3 SHRINCS;</text><text x="550" y="392" text-anchor="middle">either missing: refused</text>
+      </g>
+    </svg></div>
+    <div class="flow seqlist">
+      <div class="st"><b>Surge relayer</b>Asks the signer network to sign the liquidation of vault V</div>
+      <div class="st"><b>Each signer party</b>Rebuilds vault V and checks it against the coins on chain</div>
+      <div class="st"><b>3 of 4 parties together</b>One threshold signature on bk511 or P-521</div>
+      <div class="st"><b>3 parties, each alone</b>A SHRINCS signature with its own key</div>
+      <div class="st"><b>Surge relayer</b>Broadcasts the transaction with the 4 signatures</div>
+      <div class="st end ok"><b>Bitcoin node</b>Checks the classical signature and 3 SHRINCS; either missing, it refuses</div>
+    </div>
+    <p class="muted" style="margin-top:12px">Repay works the same way, with the borrower's own SHRINCS signature added. Exit needs only the
+    borrower, after the timelock.</p>
   </section>
 
   <section class="card">

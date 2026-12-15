@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>surge-pqnet explorer</title>
+<title>Surge Quantum Vault</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -46,7 +46,7 @@ async function home() {
     network's classical threshold key, on bk511 or P-521 (drafts), is required next to it, never instead of it. A real node
     checks every block and spend, and in the playground the signer network signs live: each party re-checks the vault on chain
     before it signs.</p>
-    <div class="row"><a class="btn primary" href="/vault.html">Open a vault</a><a class="btn" href="/quantum.html">How it works</a><a class="btn" href="#/faucet">Get test coins</a></div>
+    <div class="row"><a class="btn primary" href="/quantum.html">How it works</a><a class="btn" href="/vault.html">Open a vault</a><a class="btn" href="#/faucet">Get test coins</a></div>
     <div class="stats">
       <div class="stat"><b>${Number(height).toLocaleString()}</b><span>blocks</span></div>
       <div class="stat"><span>last block</span><b>${ago(last.timestamp)}</b></div>
@@ -147,7 +147,7 @@ function proofCard(x, p) {
     ["Script path", p.ok ? "folds to the vault address" : "does NOT fold to the vault address"],
     ["Size", `${Math.ceil(x.weight / 4).toLocaleString()} vB, fee ${x.fee.toLocaleString()} sats`],
   ];
-  rows.push(["Status", x.status.confirmed ? `confirmed in block ${x.status.block_height.toLocaleString()} of surge-pqnet` : "in the mempool"]);
+  rows.push(["Status", x.status.confirmed ? `confirmed in block ${x.status.block_height.toLocaleString()} of the Surge Quantum Vault test chain` : "in the mempool"]);
   const text = rows.map(([k, v]) => k.padEnd(13) + v).join("\n");
   return `<section class="card proofcard"><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="pc-t">Post-quantum vault spend</span>
     <button class="btn" style="padding:4px 12px;font-size:12px" onclick="navigator.clipboard.writeText(this.dataset.t);this.textContent='Copied'" data-t="${esc(text)}">Copy as text</button></div>

@@ -1,7 +1,7 @@
 // Shared header and footer for every surge-pqnet page. Edit the links here once.
 const SITE = {
-  name: "surge-pqnet",
-  tag: "post-quantum testnet",
+  name: "Surge Quantum Vault",
+  tag: "test chain",
   links: [
     ["/quantum.html", "How it works"],
     ["/", "Home"],
