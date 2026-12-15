@@ -15,7 +15,7 @@ install -m 644 $R/deploy/guard/pqnet-guard.service /etc/systemd/system/
 install -m 644 $R/deploy/guard/docker-daemon.json /etc/docker/daemon.json   # applies to containers created after a docker restart
 install -m 644 $R/deploy/mempool/pqnet-mempool.service /etc/systemd/system/
 install -m 644 $R/deploy/mempool/mempool.env /etc/pqnet/mempool.env
-mkdir -p /srv/pqnet && install -m 644 $R/web/index.html $R/web/vault.html $R/web/quantum.html $R/web/style.css $R/web/nav.js $R/web/inspect.js /srv/pqnet/
+mkdir -p /srv/pqnet && install -m 644 $R/web/index.html $R/web/vault.html $R/web/quantum.html $R/web/style.css $R/web/nav.js $R/web/inspect.js $R/web/og.png $R/web/favicon.svg $R/web/apple-touch-icon.png /srv/pqnet/
 install -d -o pqnet -g pqnet -m 700 /home/pqnet/playground
 systemctl daemon-reload
 systemctl enable -q pqnet-guard && systemctl restart pqnet-guard
