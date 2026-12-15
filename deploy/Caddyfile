@@ -1,10 +1,24 @@
 {
 	admin off
+	# Slow or half-open clients give up their slot instead of holding it.
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 2m
+		}
+	}
 }
 # Optional sites added by deploy/tsn/setup.sh (internal TLS Esplora for the demo TSN). No match is fine.
 import /etc/caddy/tsn-*.caddy
 (site) {
-	header -Server
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
 	request_body {
 		max_size 400KB
 	}
@@ -42,6 +56,8 @@ import /etc/caddy/tsn-*.caddy
 # and redirects http:// for this name to https://.
 quantum.surge.dev {
 	import site
+	# This name only, no includeSubDomains: other surge.dev names are not ours to pin.
+	header Strict-Transport-Security "max-age=31536000"
 }
 
 # The bare IP, plain HTTP, until the name is live everywhere.

@@ -1,0 +1,11 @@
+[Unit]
+Description=surge-pqnet per-visitor connection limits (nftables table pqnet_guard)
+After=network-pre.target
+Before=caddy.service pqnet-node.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/pqnet/guard.nft
+ExecStop=/usr/sbin/nft delete table inet pqnet_guard
+[Install]
+WantedBy=multi-user.target

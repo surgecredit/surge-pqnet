@@ -10,11 +10,15 @@ chown -R root:root $R && chmod -R go-w $R
 echo "installing $(git -C $R rev-parse --short HEAD)"
 install -m 644 $R/deploy/pqnet-node.service $R/deploy/pqnet-miner.service $R/deploy/pqnet-faucet.service $R/deploy/pqnet-playground.service /etc/systemd/system/
 install -m 644 $R/deploy/Caddyfile /etc/caddy/Caddyfile
+install -m 644 $R/deploy/guard/guard.nft /etc/pqnet/guard.nft
+install -m 644 $R/deploy/guard/pqnet-guard.service /etc/systemd/system/
+install -m 644 $R/deploy/guard/docker-daemon.json /etc/docker/daemon.json   # applies to containers created after a docker restart
 install -m 644 $R/deploy/mempool/pqnet-mempool.service /etc/systemd/system/
 install -m 644 $R/deploy/mempool/mempool.env /etc/pqnet/mempool.env
 mkdir -p /srv/pqnet && install -m 644 $R/web/index.html $R/web/vault.html $R/web/quantum.html $R/web/style.css $R/web/nav.js $R/web/inspect.js /srv/pqnet/
 install -d -o pqnet -g pqnet -m 700 /home/pqnet/playground
 systemctl daemon-reload
+systemctl enable -q pqnet-guard && systemctl restart pqnet-guard
 systemctl restart caddy   # admin API is off, so reload cannot work
 systemctl restart pqnet-mempool   # picks up mempool.env
 systemctl enable -q pqnet-faucet pqnet-playground
