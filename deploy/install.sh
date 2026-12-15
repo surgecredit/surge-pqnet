@@ -3,7 +3,7 @@
 # user cannot change what root installs.
 set -eu
 SHA=$1; R=/opt/pqnet-deploy
-[ -d $R/.git ] || git clone -q https://github.com/punithbm/surge-pqnet.git $R
+[ -d $R/.git ] || git clone -q https://github.com/surgecredit/surge-pqnet.git $R
 git -C $R fetch -q origin && git -C $R checkout -q --detach "$SHA"
 [ -z "$(git -C $R status --porcelain)" ] || { echo "deploy tree not clean"; exit 1; }
 chown -R root:root $R && chmod -R go-w $R

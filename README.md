@@ -6,7 +6,7 @@ per credit line, where every way out needs a SHRINCS post-quantum signature
 
 Experiment only. P2MR, OP_CHECKSHRINCS, the bk curves (bip-bk-tapscript) and Tripwire are
 drafts and active on no public Bitcoin network. P-521 in tapscript is our own encoding.
-The node is a fork of rbitcoin (`punithbm/rbitcoin`, branch `surge/pqnet-v2`, on top of
+The node is a fork of rbitcoin (`surgecredit/rbitcoin`, branch `surge/pqnet-v2`, on top of
 rbitcoin's open Tripwire and bk-curve work).
 
 ## Try it
@@ -15,7 +15,7 @@ rbitcoin's open Tripwire and bk-curve work).
 - Vault playground: http://3.7.91.89/vault.html (open a vault, try to cheat, close it)
 - Explorer with the vault inspector and spend proofs: http://3.7.91.89/
 - Mempool-style explorer: http://3.7.91.89/mempool/signet/ ([rbitcoin.space](https://github.com/smolcars/rbitcoin-space)
-  with P2MR labels and tags, `punithbm/rbitcoin-space` branch `surge/pqnet-p2mr`)
+  with P2MR labels and tags, `surgecredit/rbitcoin-space` branch `surge/pqnet-p2mr`)
 - Test coins: http://3.7.91.89/#/faucet
 
 What runs live: the node and a block-signing miner, and a 4-party cb-mpc signer cluster
@@ -92,7 +92,7 @@ Challenge (BIP325, 1-of-1 bare multisig):
 Run your own node and check every block and spend yourself:
 
 ```bash
-git clone -b surge/pqnet-v2 https://github.com/punithbm/rbitcoin && cd rbitcoin
+git clone -b surge/pqnet-v2 https://github.com/surgecredit/rbitcoin && cd rbitcoin
 cargo build --release -p rbitcoin-node -p rbitcoin-cli
 ./target/release/rbitcoin-node --datadir ./pqnet --network signet \
   --signet-challenge 512103170d73fe2651fb28ca52cb8251c979da3e72cd7afce3993c36474159a8e8ac1451ae \
@@ -107,7 +107,7 @@ cargo build --release -p rbitcoin-node -p rbitcoin-cli
 `pq/wallet.py` is a command-line wallet for this chain. Python 3 only, no packages.
 
 ```bash
-git clone https://github.com/punithbm/surge-pqnet && cd surge-pqnet
+git clone https://github.com/surgecredit/surge-pqnet && cd surge-pqnet
 python3 -I pq/wallet.py init          # keys in ~/.pqnet-wallet.json
 python3 -I pq/wallet.py faucet        # 0.01 tBTC, confirms in about a minute
 python3 -I pq/wallet.py balance
