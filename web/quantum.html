@@ -74,15 +74,15 @@
       <li><b>A threshold key is still one public key.</b> The parties sign for one curve point (secp256k1 today). A quantum attack works on that
       point and recovers the whole private key at once. How many shares exist, and where they live, does not matter.</li>
       <li><b>The key does not stay hidden.</b> A P2MR vault keeps its scripts off chain until a spend, but the signer key appears
-      in the first spend that uses it, in any vault. Signer keys are long-lived and cover many vaults, so one revealed key is a
-      key for all of them. Derived child keys do not help: a parent public key and its children fall together.</li>
+      in the first spend that uses it, in any vault. Signer keys are long-lived and shared across vaults, so once the key is
+      public it is public for all of them. Child keys derived from it do not help: once the parent private key is recovered, its children follow.</li>
       <li><b>The scripts are meant to be public.</b> We want anyone to be able to rebuild a vault address from on-chain data and
       check it. That same data lets an attacker rebuild the spending path. Hiding cannot be the defence.</li>
       <li><b>A spend in the mempool is a target.</b> A fast enough attacker could recover the key from a pending spend and race
-      it with their own. Waiting for a spend to reveal the key is not a safe place to stand.</li>
+      it with their own. Revealing the key only at spend time does not stop this.</li>
     </ul>
-    <p>So a liquidation path signed only by the signer network's Schnorr key would let anyone who breaks that one key take every
-    vault that has it. In the post-quantum vault, that path also needs the signers' post-quantum signatures.</p>
+    <p>So a path the signer network's Schnorr key can open on its own is only as strong as that one key. In the post-quantum
+    vault, every path also needs post-quantum signatures.</p>
   </section>
 
   <section class="card">
@@ -93,7 +93,7 @@
       <div class="st"><b>1</b>The signer key shows up in one spend, from any vault</div>
       <div class="st"><b>2</b>A quantum computer works out the private key from it</div>
       <div class="st"><b>3</b>The attacker signs the classical-only path</div>
-      <div class="st end bad"><b>4</b>Every vault that uses that key can be emptied</div>
+      <div class="st end bad"><b>4</b>The classical-only path opens</div>
     </div>
     <p class="flowlab">The post-quantum vault</p>
     <div class="flow">
@@ -119,7 +119,8 @@
     <p class="muted" style="margin-top:12px">"k-of-n" here is 3 of 4: each of the four signer parties holds its own SHRINCS key, and
     the script counts the signatures. The threshold key is one key that cb-mpc splits across the same four parties.
     Why keep a classical signature at all: SHRINCS is new. If a flaw is ever found in it,
-    the classical signature still has to be forged too. An attacker needs to break both, which is the point of a hybrid.</p>
+    the classical signature still has to be forged too, so repay and liquidation need both broken. Exit has no signer
+    network in it: the borrower's SHRINCS signature and the timelock.</p>
   </section>
 
   <section class="card">
@@ -170,9 +171,10 @@
     <p class="muted">What each one protects against, and what it costs.</p>
     <div class="three">
       <div class="opt"><span class="pill ok">Post-quantum</span><h3>SHRINCS</h3>
-        <p>Hash-based signatures (draft). Security rests only on hash functions, which quantum computers do not break.
+        <p>Hash-based signatures (draft). Security rests only on hash functions, which quantum computers are not known to break.
         48-byte keys. A signature is 5,777 bytes with no state to keep, or 548 bytes and up when the signer keeps a counter.
-        No threshold version yet, so the signer network uses one SHRINCS key per party and the script counts them.</p></div>
+        There is no threshold SHRINCS yet (cb-mpc splits Schnorr keys, not hash-based ones), so each signer party signs with its
+        own SHRINCS key and the script counts 3 of 4.</p></div>
       <div class="opt"><span class="pill or">More classical margin</span><h3>bk511 or P-521 Schnorr</h3>
         <p>The same Schnorr signatures Bitcoin uses, on a much larger curve. A quantum computer needs more resources to break them,
         which buys time, but they are still elliptic-curve cryptography and not post-quantum on their own. bk511 is a curve
@@ -185,8 +187,8 @@
         that exists today, broken by a large enough quantum computer.</p></div>
     </div>
     <div class="note" style="margin-top:14px"><b>What you pick in the playground:</b> the curve for the signer network's half,
-    bk511 or P-521. Your own key is SHRINCS. Neither curve is offered alone, because neither is post-quantum. We run both because
-    Bitcoin has not chosen between them, and on chain they cost almost the same (4 bytes apart).</div>
+    bk511 or P-521. Your own key is SHRINCS. Neither curve is offered alone, because neither is post-quantum. We run both to compare
+    them: the signatures are 4 bytes apart and a whole spend 1 to 2 vB.</div>
   </section>
 
   <section class="card">
@@ -201,7 +203,8 @@
       <tr><td>Exit</td><td class="r">–</td><td class="r">259 vB</td><td class="r">259 vB</td></tr>
     </table></div>
     <p class="muted" style="margin-top:12px">"Today's vault" is the secp256k1-only liquidation leaf, measured on this chain's earlier version, for scale. A post-quantum
-    liquidation or repay is about 30 times larger, almost all of it the three stateless SHRINCS signatures, so its fee is too.
+    liquidation or repay is about 30 times larger, almost all of it the three stateless SHRINCS signatures, so at the same fee
+    rate it pays about 30 times the fee.
     Smaller stateless SHRINCS parameters are under discussion and would cut this.</p>
   </section>
 
@@ -213,8 +216,11 @@
       classical half as one threshold key and the post-quantum half as one SHRINCS key per party; and the cheats the chain
       refuses, including a liquidation signed with the classical key alone.</li>
       <li><b>Not decided:</b> P2MR, SHRINCS, the bk curves and Tripwire are proposals, and P-521 in tapscript has no agreed
-      encoding. None is active on a public Bitcoin network. Which of them Bitcoin adopts, and when, decides what a live Surge
+      encoding. None is active on Bitcoin mainnet or the shared test networks, only on test chains like this one. Which of them Bitcoin adopts, and when, decides what a live Surge
       vault can use. We follow that work and test against it here.</li>
+      <li><b>Open:</b> threshold SHRINCS. If the parties could make one SHRINCS signature together, the way cb-mpc makes one
+      Schnorr signature today, the vault would carry one post-quantum signature instead of three. Threshold hash-based
+      signing is still a research question, so for now each party signs alone.</li>
       <li><b>Not on this site:</b> anything to do with live Surge credit lines. Their vaults and keys are separate and unchanged.</li>
     </ul>
   </section>
@@ -235,7 +241,7 @@
     <details class="faq"><summary>Taproot (P2TR) and P2MR</summary>
       <p>A Taproot address is one public key that can also hide a tree of spending scripts. Anyone who breaks that key can skip
       the scripts and spend directly (the "key path"). P2MR (Pay to Merkle Root, BIP 360) is Taproot without that key: the address
-      is only a fingerprint of the script tree, so there is nothing to break until a script is used.</p></details>
+      is only a fingerprint of the script tree, so an unspent vault shows no key, unless the same key was already used elsewhere.</p></details>
     <details class="faq"><summary>Leaves and the script tree</summary>
       <p>Each way to spend a vault (repay, liquidation, exit) is a small script called a leaf. The address commits to all of them,
       but a spend reveals only the one leaf it uses, plus hashes that prove it belongs to the tree.</p></details>
@@ -243,14 +249,14 @@
       <p>"Nothing up my sleeve": a public key built so that nobody can know its private key, for example by hashing a fixed
       string. Today's Surge vaults use one so the key path cannot be used. It holds only while nobody can break the curve.</p></details>
     <details class="faq"><summary>SHRINCS, stateful and stateless</summary>
-      <p>A hash-based signature scheme proposed for Bitcoin. It needs only hash functions, so quantum computers do not help against
-      it. Its trick: a small signature (548 bytes and up) if the signer keeps a counter of how many times it has signed, and a large
+      <p>A hash-based signature scheme proposed for Bitcoin. It needs only hash functions, which quantum computers are not known to
+      break. Its trick: a small signature (548 bytes and up) if the signer keeps a counter of how many times it has signed, and a large
       one (5,777 bytes) that needs no counter. Reusing a counter value is dangerous, so anything that can be restored from a backup
       should sign stateless.</p></details>
     <details class="faq"><summary>bk383, bk511 and P-521</summary>
       <p>Larger elliptic curves. They are the same kind of maths as today's secp256k1, just with bigger numbers, so they cost a
-      quantum computer more to break but do not stop it. bk383 and bk511 were designed for Bitcoin with the same shape as
-      secp256k1 and are faster. P-521 is an existing NIST standard. Their job is to be the classical half of a hybrid.</p></details>
+      quantum computer more to break but do not stop it. bk383 and bk511 are proposed for Bitcoin and have the same shape as
+      secp256k1. P-521 is an existing NIST standard. Their job is to be the classical half of a hybrid.</p></details>
     <details class="faq"><summary>Hybrid signatures</summary>
       <p>Require two signatures of different kinds, for example SHRINCS AND bk511. A thief has to break both: the quantum attack
       breaks only the curve, and a flaw in the new hash-based scheme breaks only SHRINCS. The price is size.</p></details>
@@ -269,7 +275,7 @@
     <details class="faq"><summary>Soft fork, activation, signet and regtest</summary>
       <p>New rules like P2MR reach Bitcoin as a soft fork: nodes start enforcing them from an agreed block height. Until then they
       run only on test networks. Signet is a public test network whose blocks are signed by a known party (ours is our own
-      signet); regtest is a private one on a single machine.</p></details>
+      signet); regtest is a private test chain where you make the blocks yourself.</p></details>
   </section>
 
   <section class="card">

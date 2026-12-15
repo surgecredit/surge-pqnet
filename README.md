@@ -29,7 +29,7 @@ Sepolia are administered by that cluster (`deploy/base-sepolia`).
 Every way out of a vault needs a post-quantum signature. A classical signature may be
 required alongside it and never replaces it. A threshold key is still one public key, it
 is revealed by its first spend, and it covers many vaults, so a path that a classical key
-can open alone is a path a quantum attacker can open.
+can open alone is only as strong as that one key.
 
 ## The vault
 
