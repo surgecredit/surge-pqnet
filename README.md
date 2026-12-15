@@ -61,8 +61,9 @@ P2MR proposal does. P-521 is still elliptic-curve cryptography: more margin
 than secp256k1, not post-quantum on its own; SHRINCS is the post-quantum half.
 
 rbitcoin branch `surge/pqnet-signet` adds `OP_CHECKSIGP521`,
-`OP_CHECKSIGP521VERIFY` and `OP_CHECKSIGP521ADD` (`0xd5` to `0xd7`), on wherever
-OP_CHECKSHRINCS is. The proposal has not fixed an encoding, so this one is ours:
+`OP_CHECKSIGP521VERIFY` and `OP_CHECKSIGP521ADD` (`0xd5` to `0xd7`): from height 1
+on regtest and from height 10,000 on this signet, so blocks already on the chain
+keep validating as they did. The proposal has not fixed an encoding, so this one is ours:
 BIP-340 carried over to P-521 with SHA-512, 66-byte x-only keys, 132-byte
 signatures, `key_version` 4 in the BIP342 message.
 
