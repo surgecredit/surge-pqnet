@@ -11,8 +11,11 @@ n=$(gpg --show-keys --with-colons "$G/key.asc" | grep -c '^pub')
 [ "$n" = 1 ] || { echo "caddy key file holds $n primary keys, expected 1"; exit 1; }
 # Import, then export only the pinned fingerprint: nothing else in the file can reach the keyring.
 GNUPGHOME=$G gpg -q --import "$G/key.asc"
-GNUPGHOME=$G gpg -q --export "$FPR" > "$K.new"
-[ -s "$K.new" ] || { echo "pinned key $FPR not in the downloaded file"; rm -f "$K.new"; exit 1; }
+GNUPGHOME=$G gpg -q --export --export-options export-minimal "$FPR" > "$K.new"
+# The fingerprint must be the exported key's primary, not a subkey hung under some other key.
+prim=$(gpg --show-keys --with-colons "$K.new" 2>/dev/null | awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10; exit}')
+npub=$(gpg --show-keys --with-colons "$K.new" 2>/dev/null | grep -c '^pub' || true)
+[ "$npub" = 1 ] && [ "$prim" = "$FPR" ] || { echo "exported key primary $prim ($npub keys), expected $FPR"; rm -f "$K.new"; exit 1; }
 mv "$K.new" "$K" && chmod 644 "$K"
 echo "deb [signed-by=$K] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" > /etc/apt/sources.list.d/caddy-stable.list
 apt-get update -qq -o Dir::Etc::sourcelist=sources.list.d/caddy-stable.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
