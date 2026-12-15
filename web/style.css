@@ -20,7 +20,7 @@ a { color: var(--orange-600); text-decoration: none } a:hover { text-decoration:
 
 /* header */
 .top { background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 10 }
-.top-in { max-width: 1120px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 14px }
+.top-in { max-width: 1200px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 14px }
 .brand { display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 600; font-size: 17px; letter-spacing: -.01em; white-space: nowrap }
 .brand:hover { text-decoration: none }
 .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--orange) }
@@ -35,8 +35,8 @@ a { color: var(--orange-600); text-decoration: none } a:hover { text-decoration:
 .live { display: flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: var(--pill); border: 1px solid rgba(255,255,255,.12); font: 12.5px var(--mono); color: rgba(255,255,255,.8); white-space: nowrap }
 .live i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: pulse 2s infinite }
 @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(74,222,128,0) } 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0) } }
-/* Narrower screens: links move to their own scrollable row under the brand. */
-@media (max-width: 1000px) {
+/* Below 1180px the links move to their own scrollable row, so they never run under the search. */
+@media (max-width: 1180px) {
   .top-in { flex-wrap: wrap; row-gap: 8px }
   .nav { order: 3; flex-basis: 100%; margin: 0 -20px; padding: 0 20px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none }
   .nav::-webkit-scrollbar { display: none }
